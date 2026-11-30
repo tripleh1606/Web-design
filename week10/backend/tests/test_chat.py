@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 _db_dir = tempfile.TemporaryDirectory()
 os.environ['DATABASE_URL'] = 'sqlite:///' + str(Path(_db_dir.name) / 'test.db')
-from app import app, save_message  # noqa: E402
+from app.main import app  # noqa: E402
+from app.services.chat import save_message  # noqa: E402
 
 
 @pytest.fixture(scope='module')

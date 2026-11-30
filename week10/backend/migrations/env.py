@@ -1,5 +1,7 @@
 from alembic import context
-from app import Base, engine
+from app.database import Base, engine
+from app.models.message import Message
+from app.models.room import Room
 
 target_metadata = Base.metadata
 

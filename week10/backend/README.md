@@ -1,14 +1,27 @@
 # Week 10 chat backend
 
-From this directory, create and activate a Python virtual environment, then:
+## Setup with uv
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from `week10/backend`. This project is already initialized; do not run `uv init`. The `.python-version` file selects Python 3.13, and `uv.lock` records the resolved dependencies.
 
 ```sh
-python -m pip install -e '.[test]'
-alembic upgrade head
-uvicorn app.main:app --reload
+uv python install 3.13
+uv sync --locked --extra test
+uv run --locked alembic upgrade head
+uv run --locked uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/ in two tabs. SQLite persists to `chat.db` in the working directory. For PostgreSQL, set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/database` before running both Alembic and Uvicorn; `.env.example` shows the default, but is not loaded automatically. The initial migration seeds `chung` and `web`. Run tests with `pytest -q`.
+`uv sync` creates `.venv` and does not require a separate `pip` or `python -m venv` step. If an existing `.venv` is incomplete (for example, from a Python 3.15 `ensurepip` failure), do not remove it unless you intend to. Instead, choose a different environment for this shell **before** running the commands above:
+
+```sh
+export UV_PROJECT_ENVIRONMENT=.venv-uv
+```
+
+Keep that variable set for every `uv sync` and `uv run` command in this directory. On Windows PowerShell, use `$env:UV_PROJECT_ENVIRONMENT = ".venv-uv"` instead. To check the selected Python and installation, run `uv run --locked python --version` and `uv run --locked python -c "import fastapi, sqlalchemy, alembic; print('Dependencies installed')"`.
+
+Open http://127.0.0.1:8000/ in two tabs. SQLite persists to `chat.db` in the working directory; the initial migration seeds `chung` and `web`. Run `uv run --locked pytest -q` from this directory; tests use a separate temporary SQLite database. For PostgreSQL, set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/database` before running both Alembic and Uvicorn; `.env.example` shows the default, but is not loaded automatically.
+
+When changing dependencies, edit `pyproject.toml`, run `uv lock`, and commit `uv.lock` with the change. `requirements.txt` is a legacy unpinned dependency list; use the uv lockfile for reproducible setup.
 
 The HTTP response schemas live in `app/schemas`; WebSocket field validation remains strict and does not sanitize content. Tests are grouped by rooms, messages, and WebSocket behavior.
 

@@ -30,7 +30,7 @@ Frontend gọi `GET /api/rooms` và `GET /api/rooms/:id/messages`. Backend tại
 
 ## Bàn giao composer cho Người 4
 
-Thay phần nhập tại `src/components/Composer/RichComposer.tsx` và giữ nguyên `RichComposerProps` từ `src/types/chat.ts`. Tôn trọng `disabled` và gọi `onSend({ contentHtml, imageId })` với HTML có văn bản hoặc một `imageId` hợp lệ. Chat core sở hữu gửi, optimistic và retry sau khi nhận payload. UI dựng ảnh từ `imageUrl` của máy chủ. Danh sách định dạng frontend hiển thị gồm `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`. Backend ở commit nói trên vẫn cần phần media và sanitization phía server để nghiệm thu các luồng đó.
+Khi tích hợp rich editor tại `src/components/Composer/RichComposer.tsx`, giữ phần chọn ảnh và `RichComposerProps` từ `src/types/chat.ts`. Composer gọi `POST /api/images` với một file JPEG/PNG qua multipart. Nút Gửi được khóa trong lúc upload. Nếu upload lỗi, người dùng có thể thử lại hoặc bỏ ảnh và tiếp tục với bản nháp. `onSend({ contentHtml, imageId })` nhận HTML có văn bản hoặc một `imageId` hợp lệ. Chat core xử lý gửi, optimistic và retry. UI dựng ảnh từ `imageUrl` của máy chủ. Danh sách định dạng frontend hiển thị gồm `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`.
 
 ## Kiểm tra frontend
 
@@ -52,6 +52,6 @@ Vitest chạy logic FE Core. Playwright mở Chromium và chặn endpoint REST/W
 | Chromium với fixture | 7/7 PASS. Kiểm tra ở 1440, 1280, 768 và 375 px. |
 | Chromium với FastAPI `8525243` và SQLite tạm | PASS. Hai cửa sổ gửi nhận realtime, cách ly phòng và tải lại lịch sử sau F5. |
 | Mất mạng và restart Uvicorn trên Backend thật | PASS. Khôi phục đủ 105 tin qua hai trang và tiếp tục gửi nhận sau restart. Gửi lại UUID của tin đã lưu nhận cùng ID server. |
-| Media và sanitization phía Backend | BLOCKED. Bản Backend dùng để thử chưa có các luồng này. Frontend đã kiểm tra render HTML, ảnh tương đối và ảnh lỗi bằng fixture. |
+| Media và sanitization phía Backend ở commit `8525243` | Kết quả lịch sử. Frontend đã kiểm tra render HTML, ảnh tương đối và ảnh lỗi bằng fixture. Xem README backend để cấu hình SeaweedFS cho luồng upload hiện tại. |
 
 Lúc kiểm tra, route REST của BE thiếu tiền tố `/api` so với đường dẫn frontend và giới hạn mỗi trang ở 100 bản ghi. Proxy và phân trang của adapter xử lý hai điểm này. Chromium cũng phát hiện hai bản sidebar cùng tồn tại trong DOM. UI giờ chỉ dựng sidebar phù hợp với viewport.

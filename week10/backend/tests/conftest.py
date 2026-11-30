@@ -10,20 +10,24 @@ from sqlalchemy import delete
 
 _db_dir = tempfile.TemporaryDirectory()
 os.environ['DATABASE_URL'] = 'sqlite:///' + str(Path(_db_dir.name) / 'test.db')
-from app.database import Session  # noqa: E402
+from app.database import Session, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.image import Image  # noqa: E402
 from app.models.message import Message  # noqa: E402
 
 
 @pytest.fixture(scope='session', autouse=True)
 def migrated_database():
     command.upgrade(Config('alembic.ini'), 'head')
+    yield
+    engine.dispose()
 
 
 @pytest.fixture
 def client(migrated_database):
     with Session() as db:
         db.execute(delete(Message))
+        db.execute(delete(Image))
         db.commit()
     with TestClient(app) as c:
         yield c

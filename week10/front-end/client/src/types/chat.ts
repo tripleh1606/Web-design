@@ -42,6 +42,7 @@ export type ServerWsEvent =
     };
 
 export interface RichComposerProps {
+  apiBase: URL;
   disabled: boolean;
   onSend: (payload: {
     contentHtml: string;

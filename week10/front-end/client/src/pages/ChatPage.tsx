@@ -108,7 +108,7 @@ export function ChatPage({ displayName, onRename, apiBase, websocket, mediaBase 
         <footer className="composer-area">
           <div className="composer-inner">
             {validationError && <p className="form-error" role="alert">{validationError}</p>}
-            <RichComposer key={room?.id} disabled={!state.canSend} onSend={send} />
+            <RichComposer key={room?.id} apiBase={apiBase} disabled={!state.canSend} onSend={send} />
             {!state.canSend && (
               <p className="composer-hint">{room ? 'Bạn có thể gửi tin nhắn khi kết nối lại.' : 'Chọn một phòng để gửi tin nhắn.'}</p>
             )}

@@ -1,5 +1,6 @@
 from alembic import context
 from app.database import Base, engine
+from app.models.image import Image
 from app.models.message import Message
 from app.models.room import Room
 

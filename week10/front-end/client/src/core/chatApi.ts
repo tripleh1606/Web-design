@@ -24,6 +24,25 @@ export function chatError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+export async function uploadImage(base: URL, file: File, signal: AbortSignal): Promise<string> {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await fetch(new URL('images', base), {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+  });
+  if (response.status === 413) throw new Error('Ảnh vượt giới hạn dung lượng hoặc kích thước.');
+  if (response.status === 415) throw new Error('Hãy chọn ảnh JPEG hoặc PNG hợp lệ.');
+  if (!response.ok) throw new Error('Chưa tải được ảnh. Hãy thử lại.');
+  const body: unknown = await response.json();
+  if (typeof body === 'object' && body !== null && 'imageId' in body
+    && typeof body.imageId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.imageId)) {
+    return body.imageId;
+  }
+  throw new Error('Máy chủ chưa trả về mã ảnh hợp lệ. Hãy thử lại.');
+}
+
 export function createChatApi(base: URL): ChatApi {
   async function get<T>(
     url: URL, validate: (value: unknown) => value is T, signal: AbortSignal,

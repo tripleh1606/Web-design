@@ -47,9 +47,6 @@ async def websocket(ws: WebSocket):
                 if not valid_message_fields(data):
                     await connections.send(ws, {'type': 'error', 'code': 'INVALID_EVENT', 'message': 'Invalid message fields'})
                     continue
-                if data.get('imageId') is not None:
-                    await connections.send(ws, {'type': 'error', 'code': 'IMAGE_UNSUPPORTED', 'message': 'Images are not supported', 'clientMessageId': data['clientMessageId']})
-                    continue
                 if ws not in connections.rooms.get(room, set()):
                     await connections.send(ws, {'type': 'error', 'code': 'NOT_JOINED', 'message': 'Join the room first', 'clientMessageId': data['clientMessageId']})
                     continue

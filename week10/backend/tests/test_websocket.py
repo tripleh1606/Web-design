@@ -16,7 +16,7 @@ def test_rooms_history_and_realtime(client, event):
         a.send_json(event(content='different'))
         assert a.receive_json()['code'] == 'ID_CONFLICT'
         a.send_json({**event('image'), 'imageId': 'img'})
-        assert a.receive_json()['code'] == 'IMAGE_UNSUPPORTED'
+        assert a.receive_json()['code'] == 'INVALID_EVENT'
         b.send_json({'type': 'room:leave', 'roomId': 'chung'})
         assert b.receive_json()['type'] == 'room:left'
         b.send_json(event('not-member'))

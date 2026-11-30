@@ -9,7 +9,7 @@ export interface ChatMessage {
   clientMessageId: string;    // UUID do Client sinh để khớp ack và chống trùng
   displayName: string;
   contentHtml: string;        // Untrusted raw HTML; server does not sanitize
-  imageUrl: null;             // Images are not implemented
+  imageUrl: string | null;    // URL do server sinh khi ảnh đã gắn vào tin nhắn
   createdAt: string;          // ISO string giờ server
 }
 
@@ -36,6 +36,7 @@ export type ServerWsEvent =
 
 // Props chuẩn của hộp đen RichComposer (Người 4 sẽ thay ruột sau)
 export interface RichComposerProps {
+  apiBase: URL;
   disabled: boolean;
   onSend: (payload: { contentHtml: string; imageId?: string | null }) => void;
 }

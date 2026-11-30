@@ -7,5 +7,5 @@ class MessageResponse(BaseModel):
     clientMessageId: str
     displayName: str
     contentHtml: str
-    imageUrl: None
+    imageUrl: str | None
     createdAt: str

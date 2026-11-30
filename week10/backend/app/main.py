@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
-from app.routers import rooms, websocket
+from app.routers import images, rooms, websocket
 
 
 @asynccontextmanager
@@ -14,6 +14,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(images.router)
 app.include_router(rooms.router)
 app.include_router(websocket.router)
 

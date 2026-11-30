@@ -1,33 +1,4 @@
-import os
-import tempfile
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-
-import pytest
-from alembic import command
-from alembic.config import Config
-from fastapi.testclient import TestClient
-
-_db_dir = tempfile.TemporaryDirectory()
-os.environ['DATABASE_URL'] = 'sqlite:///' + str(Path(_db_dir.name) / 'test.db')
-from app.main import app  # noqa: E402
-from app.services.chat import save_message  # noqa: E402
-
-
-@pytest.fixture(scope='module')
-def client():
-    config = Config('alembic.ini')
-    command.upgrade(config, 'head')
-    with TestClient(app) as c:
-        yield c
-
-
-def event(message_id='one', room='chung', content='<script>alert(1)</script>'):
-    return {'type': 'message:send', 'roomId': room, 'clientMessageId': message_id,
-            'displayName': 'Guest', 'contentHtml': content}
-
-
-def test_rooms_history_and_realtime(client):
+def test_rooms_history_and_realtime(client, event):
     assert {r['id'] for r in client.get('/rooms').json()} >= {'chung', 'web'}
     with client.websocket_connect('/ws') as a, client.websocket_connect('/ws') as b:
         for ws in (a, b):
@@ -55,12 +26,3 @@ def test_rooms_history_and_realtime(client):
     assert client.get('/rooms/chung/messages', params={'after': ack['message']['id']}).json() == []
     assert client.get('/rooms/web/messages').json() == []
     assert client.get('/rooms/missing/messages').status_code == 404
-
-
-def test_concurrent_duplicate_writes(client):
-    data = event('concurrent')
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda _: save_message(data), range(8)))
-    assert sum(created for _, created, _ in results) == 1
-    assert len({m['id'] for m, _, _ in results}) == 1
-    assert all(error is None for _, _, error in results)

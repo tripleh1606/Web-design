@@ -1,4 +1,5 @@
 import asyncio
+from typing import cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.exc import SQLAlchemyError
@@ -6,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database import Session
 from app.models.room import Room
 from app.realtime.manager import connections
+from app.schemas.websocket import MessageSend, valid_message_fields
 from app.services.chat import save_message
 
 router = APIRouter()
@@ -42,8 +44,7 @@ async def websocket(ws: WebSocket):
                     connections.rooms.get(room, set()).discard(ws)
                     await connections.send(ws, {'type': 'room:left', 'roomId': room})
             elif event == 'message:send':
-                fields = ('roomId', 'clientMessageId', 'displayName', 'contentHtml')
-                if any(not isinstance(data.get(f), str) or not data[f].strip() for f in fields) or any(len(data[f]) > 200 for f in fields[:3]) or len(data['roomId']) > 100:
+                if not valid_message_fields(data):
                     await connections.send(ws, {'type': 'error', 'code': 'INVALID_EVENT', 'message': 'Invalid message fields'})
                     continue
                 if data.get('imageId') is not None:
@@ -52,6 +53,7 @@ async def websocket(ws: WebSocket):
                 if ws not in connections.rooms.get(room, set()):
                     await connections.send(ws, {'type': 'error', 'code': 'NOT_JOINED', 'message': 'Join the room first', 'clientMessageId': data['clientMessageId']})
                     continue
+                data = cast(MessageSend, data)
                 try:
                     message, created, error = await asyncio.to_thread(save_message, data)
                 except SQLAlchemyError:

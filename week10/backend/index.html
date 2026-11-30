@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Chat test client</title></head>
+<body>
+<h1>Chat test client</h1>
+<label>Name <input id="name" value="Guest" maxlength="200"></label>
+<label>Room <select id="room"></select></label>
+<p id="status"></p><ol id="messages"></ol>
+<form id="form"><label>Message <input id="content" required></label><button>Send</button></form>
+<script>
+const room = document.querySelector('#room'), status = document.querySelector('#status');
+const list = document.querySelector('#messages'), pending = new Map(), messages = new Map();
+const cursors = new Map();
+let ws, active = '', generation = 0, retry;
+function render() {
+  list.replaceChildren();
+  for (const m of [...messages.values()].filter(m => m.roomId === active).sort((a,b) => a.id-b.id)) {
+    const li = document.createElement('li');
+    li.textContent = `${m.displayName}: ${m.contentHtml}`;
+    list.append(li);
+  }
+}
+function receive(m) { messages.set(m.id, m); pending.delete(m.clientMessageId); render(); }
+async function reconcile(id, token) {
+  let cursor = cursors.get(id) || 0;
+  for (;;) {
+    const response = await fetch(`/rooms/${encodeURIComponent(id)}/messages?after=${cursor}&limit=100`);
+    if (!response.ok) throw new Error('History request failed');
+    const page = await response.json();
+    if (token !== generation) return;
+    for (const m of page) { receive(m); cursor = m.id; }
+    cursors.set(id, cursor);
+    if (page.length < 100) return;
+  }
+}
+function join() { if (ws?.readyState === WebSocket.OPEN && active) ws.send(JSON.stringify({type:'room:join', roomId:active})); }
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => { status.textContent = 'Connected'; join(); };
+  ws.onclose = () => { status.textContent = 'Disconnected; reconnecting'; retry = setTimeout(connect, 1000); };
+  ws.onmessage = async ({data}) => {
+    const event = JSON.parse(data);
+    if (event.type === 'room:joined' && event.roomId === active) {
+      const token = generation;
+      try {
+        await reconcile(active, token);
+        if (token === generation && ws.readyState === WebSocket.OPEN) {
+          for (const p of pending.values()) if (p.roomId === active) ws.send(JSON.stringify(p));
+        }
+      } catch (error) { status.textContent = error.message; }
+    } else if (event.type === 'ack' || event.type === 'message:new') receive(event.message);
+    else if (event.type === 'error') status.textContent = `${event.code}: ${event.message}`;
+  };
+}
+room.onchange = () => {
+  if (active && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:'room:leave',roomId:active}));
+  active = room.value; generation++; render(); join();
+};
+document.querySelector('#form').onsubmit = e => {
+  e.preventDefault();
+  if (!active || ws?.readyState !== WebSocket.OPEN) { status.textContent = 'Not connected'; return; }
+  const content = document.querySelector('#content'), name = document.querySelector('#name');
+  const p = {type:'message:send', roomId:active, clientMessageId:crypto.randomUUID(), displayName:name.value, contentHtml:content.value};
+  pending.set(p.clientMessageId, p); ws.send(JSON.stringify(p)); content.value = '';
+};
+fetch('/rooms').then(r => { if (!r.ok) throw new Error('Cannot load rooms'); return r.json(); }).then(rooms => {
+  for (const r of rooms) { const option = document.createElement('option'); option.value = r.id; option.textContent = r.name; room.append(option); }
+  active = room.value; connect();
+}).catch(e => { status.textContent = e.message; });
+</script></body></html>

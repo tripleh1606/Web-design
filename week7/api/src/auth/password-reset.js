@@ -16,7 +16,7 @@ function validateResetInput(body = {}) {
 function createPasswordResetRouter({ prisma, mailer, authConfig, throttle, logger = console }) {
   const router = express.Router();
   const { lock, lockUser, consume } = throttle;
-  const invalidReset = (res) => fail(res, 400, 'INVALID_RESET', 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
+  const invalidReset = (res) => fail(res, 200, 'INVALID_RESET_TOKEN', 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
   const limited = (res, retryAfter) => {
     res.set('Retry-After', String(retryAfter));
     return fail(res, 429, 'RATE_LIMITED', 'Quá nhiều yêu cầu. Vui lòng thử lại sau.');
@@ -41,7 +41,7 @@ function createPasswordResetRouter({ prisma, mailer, authConfig, throttle, logge
 
   router.post('/forgot', jsonForm('email'), quota('forgot'), asyncRoute(async (req, res) => {
     const email = normalizeEmail(req.body.email);
-    if (!validateEmail(email)) return fail(res, 400, 'VALIDATION_FAILED', 'Email không hợp lệ.');
+    if (!validateEmail(email)) return fail(res, 200, 'VALIDATION_FAILED', 'Email không hợp lệ.');
     if (!mailer?.isConfigured?.() || typeof mailer.sendPasswordResetEmail !== 'function') {
       return fail(res, 503, 'PROVIDER_UNAVAILABLE', 'Dịch vụ email chưa sẵn sàng.');
     }
@@ -79,7 +79,7 @@ function createPasswordResetRouter({ prisma, mailer, authConfig, throttle, logge
     const rawToken = req.body.token;
     if (typeof rawToken !== 'string' || !TOKEN.test(rawToken)) return invalidReset(res);
     const { errors, password } = validateResetInput(req.body);
-    if (Object.keys(errors).length) return fail(res, 400, 'VALIDATION_FAILED', 'Mật khẩu không hợp lệ.', { fields: errors });
+    if (Object.keys(errors).length) return fail(res, 200, 'VALIDATION_FAILED', 'Mật khẩu không hợp lệ.', { fields: errors });
     const tokenHash = hashToken(rawToken);
     const initial = await prisma.passwordReset.findUnique({ where: { tokenHash } });
     if (!validToken(initial)) return invalidReset(res);

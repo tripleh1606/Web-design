@@ -10,6 +10,13 @@ const titles = {
 const authRequest = (path, options) => request('auth', { path, collection: false, ...options });
 let pendingEmail = '';
 let notice = '';
+let resendAfter = 0;
+let resendEmail = '';
+
+function startResendCooldown(email) {
+  resendEmail = email.trim();
+  resendAfter = Date.now() + 60_000;
+}
 
 function field(name, label, props) {
   return el('div', { className: 'field' },
@@ -30,7 +37,8 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
   const resetToken = reset ? url.searchParams.get('token') || '' : '';
   document.title = `Soucha · ${title}`;
 
-  const message = el('p', { role: 'status', className: 'auth-message' }, notice);
+  const message = el('p', { role: 'status', className: 'auth-message' }, account.loginNotice || notice);
+  account.loginNotice = '';
   notice = '';
   const errorMessage = el('p', { role: 'alert', className: 'field-error' });
   const card = el('section', { className: 'auth-card' },
@@ -50,10 +58,15 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
     message.textContent = '';
   }
   if (logout) card.append(el('p', {}, `Xác nhận đăng xuất khỏi tài khoản ${account.user.email}.`));
+  if (register || activate) {
+    card.append(el('p', { className: 'auth-help' },
+      'Tài khoản đã kích hoạt sẽ không nhận OTP mới. Bạn có thể ',
+      link('/login', 'đăng nhập'), ' hoặc ', link('/forgot', 'đặt lại mật khẩu'), '.'));
+  }
 
   const fields = el('fieldset', { className: 'auth-fields' });
   if (login || register || activate || forgot) fields.append(field('email', 'Email', {
-    type: 'email', autocomplete: 'email', maxLength: 254, value: activate || login ? pendingEmail : ''
+    type: 'email', autocomplete: 'email', maxLength: 254, value: activate || login || forgot ? pendingEmail : ''
   }));
   if (login || register || reset) fields.append(field('password', 'Mật khẩu', {
     type: 'password', autocomplete: login ? 'current-password' : 'new-password',
@@ -63,7 +76,8 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
     type: 'password', autocomplete: 'new-password', minLength: 8, maxLength: 128
   }));
   if (activate) fields.append(field('otp', 'Mã OTP', {
-    type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxLength: 6
+    type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxLength: 6,
+    placeholder: '6 chữ số, có hiệu lực 10 phút'
   }));
   const captchaContainer = el('div');
   const submit = el('button', { type: 'submit' }, activate ? 'Xác minh OTP' : forgot ? 'Gửi liên kết' : reset ? 'Lưu mật khẩu mới' : title);
@@ -74,11 +88,26 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
     event.preventDefault();
     submitForm(logout ? 'logout' : pathname.slice(1));
   } }, fields, captchaContainer, el('div', { className: 'actions' }, submit, resend));
-  card.append(form, el('div', { className: 'auth-links' }, links));
+  card.append(form);
+  if (!activate && !register) card.append(el('div', { className: 'auth-links' }, links));
   const captchaKey = account.recaptchaSiteKey;
   let captcha;
   let challengedEmail;
   let busy = false;
+  let timer;
+  function refreshResend() {
+    clearTimeout(timer);
+    const sameEmail = form.elements.email.value.trim() === resendEmail;
+    const seconds = sameEmail ? Math.ceil((resendAfter - Date.now()) / 1000) : 0;
+    resend.disabled = busy || seconds > 0;
+    resend.textContent = seconds > 0 ? `Gửi lại sau ${seconds} giây` : 'Gửi lại OTP';
+    if (seconds > 0) timer = setTimeout(refreshResend, 1000);
+  }
+  if (activate) {
+    refreshResend();
+    form.elements.email.addEventListener('input', refreshResend);
+    signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  }
   function showCaptcha() {
     if (captcha) return;
     if (login) challengedEmail = form.elements.email.value.trim().toLowerCase();
@@ -112,7 +141,9 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
     try {
       const result = await authRequest(action, { method: 'POST', data, signal });
       if (signal.aborted) return;
+      if (register || action === 'activate/resend') startResendCooldown(data.email);
       if (login) {
+        pendingEmail = '';
         setAccount(result);
         navigate('/admin/dishes', { replace: true });
       } else if (register || action === 'activate') {
@@ -129,6 +160,7 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
     } catch (error) {
       if (signal.aborted) return;
       if (login && error.needsCaptcha) showCaptcha();
+      if (login && error.code === 'ACCOUNT_NOT_ACTIVATED') pendingEmail = data.email;
       errorMessage.textContent = error.message;
       for (const [name, text] of Object.entries(error.fields || {})) {
         const fieldError = fields.querySelector(`#${CSS.escape(name)}-error`);
@@ -137,7 +169,7 @@ export async function authPage(ctx, pathname, url, { account, navigate, setAccou
     } finally {
       if (!signal.aborted) captcha?.reset();
       busy = submit.disabled = fields.disabled = false;
-      if (resend) resend.disabled = false;
+      if (resend && !signal.aborted) refreshResend();
     }
   }
 }

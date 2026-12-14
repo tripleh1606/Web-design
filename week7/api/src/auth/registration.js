@@ -106,19 +106,23 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     return { allowed: true, mail: { to: pending.emailOriginal || pending.email, otp } };
   }
 
-  router.post('/register', jsonForm('email', 'password', 'confirmPassword', 'g-recaptcha-response'),
+  // Accept a client-supplied role for compatibility, but never pass it to the store.
+  router.post('/register', jsonForm('email', 'password', 'confirmPassword', 'g-recaptcha-response', 'role'),
     requestBudget('register', 5, 20, 15 * MINUTE), asyncRoute(async (req, res) => {
     const input = validateRegistrationInput(req.body);
-    if (Object.keys(input.errors).length) return fail(res, 400, 'VALIDATION_FAILED', 'Thông tin đăng ký không hợp lệ.', { fields: input.errors });
+    if (Object.keys(input.errors).length) return fail(res, 200, 'VALIDATION_FAILED', 'Thông tin đăng ký không hợp lệ.', { fields: input.errors });
     const locked = await prisma.$transaction(async tx => {
       const state = await activationState(tx, input.email);
       return state.attempt.lockedUntil > state.now ? Math.ceil((state.attempt.lockedUntil - state.now) / 1000) : 0;
     });
     if (locked) return limitPage(res, locked);
+    if (!req.body['g-recaptcha-response']?.trim()) {
+      return fail(res, 200, 'CAPTCHA_REQUIRED', 'Vui lòng hoàn thành reCAPTCHA.');
+    }
     const captcha = await recaptchaVerifier.verify(req.body['g-recaptcha-response'], 'register');
     if (!captcha.ok) return captcha.reason === 'unavailable'
       ? fail(res, 503, 'PROVIDER_UNAVAILABLE', 'Dịch vụ reCAPTCHA chưa sẵn sàng.')
-      : fail(res, 400, 'INVALID_CAPTCHA', 'Không thể xác minh reCAPTCHA. Vui lòng thử lại.');
+      : fail(res, 200, 'INVALID_CAPTCHA', 'Không thể xác minh reCAPTCHA. Vui lòng thử lại.');
     if (!mailer.isConfigured()) return fail(res, 503, 'PROVIDER_UNAVAILABLE', 'Dịch vụ email chưa sẵn sàng.');
     const outcome = await prisma.$transaction(async tx => dispatch(tx, await activationState(tx, input.email), req, input), { timeout: 15000 });
     if (!outcome.allowed) return limitPage(res, outcome.retryAfter);
@@ -128,7 +132,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
 
   router.post('/activate/resend', jsonForm('email'), requestBudget('resend', 20, 20, 15 * MINUTE), asyncRoute(async (req, res) => {
     const email = normalizeEmail(req.body.email);
-    if (!validateEmail(email)) return fail(res, 400, 'VALIDATION_FAILED', 'Email không hợp lệ.');
+    if (!validateEmail(email)) return fail(res, 200, 'VALIDATION_FAILED', 'Email không hợp lệ.');
     if (!mailer.isConfigured()) return fail(res, 503, 'PROVIDER_UNAVAILABLE', 'Dịch vụ email chưa sẵn sàng.');
     const outcome = await prisma.$transaction(async tx => dispatch(tx, await activationState(tx, email), req), { timeout: 15000 });
     if (!outcome.allowed) return limitPage(res, outcome.retryAfter);
@@ -139,7 +143,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
   router.post('/activate', jsonForm('email', 'otp'), requestBudget('activate', 10, 30, MINUTE), asyncRoute(async (req, res) => {
     const email = normalizeEmail(req.body.email);
     const otp = typeof req.body.otp === 'string' ? req.body.otp : '';
-    if (!validateEmail(email)) return fail(res, 400, 'VALIDATION_FAILED', 'Email không hợp lệ.');
+    if (!validateEmail(email)) return fail(res, 200, 'VALIDATION_FAILED', 'Email không hợp lệ.');
     const outcome = await prisma.$transaction(async tx => {
       const { attempt, user, emailKey } = await activationState(tx, email);
       let now = new Date();
@@ -173,7 +177,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     if (outcome.locked) return limitPage(res, outcome.retryAfter);
     return outcome.activated
       ? ok(res, { notice: 'Tài khoản đã được kích hoạt. Vui lòng đăng nhập.' })
-      : fail(res, 400, 'INVALID_OTP', 'Mã OTP không hợp lệ hoặc đã hết hạn.');
+      : fail(res, 200, 'INVALID_OTP', 'Mã OTP không hợp lệ hoặc đã hết hạn.');
   }));
   return router;
 }

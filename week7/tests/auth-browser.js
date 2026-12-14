@@ -32,6 +32,7 @@ test('Week 7 SPA account forms use a new v2 challenge and keep navigation in the
     { executablePath: process.env.BROWSER_EXECUTABLE } : { channel: 'chrome' });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('https://www.google.com/recaptcha/api.js?*', (route) => route.fulfill({
@@ -65,6 +66,18 @@ test('Week 7 SPA account forms use a new v2 challenge and keep navigation in the
     assert.ok(predicate());
   };
 
+  const dish = await app.prisma.dish.create({ data: { name: 'Matcha Latte', price: 45000 } });
+  await page.goto(origin + '/');
+  await link('Matcha Latte').waitFor();
+  await link('Đăng nhập').waitFor();
+  assert.equal(await link('Quản trị').isVisible(), false);
+  await page.getByRole('searchbox').fill('Matcha');
+  await page.getByRole('searchbox').press('Enter');
+  await page.waitForURL(url => url.searchParams.get('q') === 'Matcha');
+  await link('Matcha Latte').click();
+  await heading('Matcha Latte');
+  assert.equal(new URL(page.url()).pathname, '/dishes/' + dish.id);
+  assert.equal(await link('Chỉnh sửa món').count(), 0);
   await page.goto(origin + '/admin/dishes');
   await heading('Đăng nhập');
   assert.equal(new URL(page.url()).pathname, '/login');
@@ -78,6 +91,13 @@ test('Week 7 SPA account forms use a new v2 challenge and keep navigation in the
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await button('Đăng ký').click();
   await heading('Kích hoạt tài khoản');
+  await page.getByText(/Tài khoản đã kích hoạt sẽ không nhận OTP mới/).waitFor();
+  assert.equal(await link('đặt lại mật khẩu').getAttribute('href'), '/forgot');
+  assert.equal(await page.getByRole('button', { name: /Gửi lại sau/ }).isDisabled(), true);
+  await page.locator('#email').fill('another@example.com');
+  assert.equal(await button('Gửi lại OTP').isEnabled(), true);
+  await page.locator('#email').fill(email);
+  assert.equal(await page.getByRole('button', { name: /Gửi lại sau/ }).isDisabled(), true);
   await waitFor(() => otp);
   await page.locator('#otp').fill(otp);
   await button('Xác minh OTP').click();
@@ -95,6 +115,17 @@ test('Week 7 SPA account forms use a new v2 challenge and keep navigation in the
   const { accessToken } = (await (await loginResponse).json()).data;
   const headers = { Authorization: 'Bearer ' + accessToken };
   const dishesApi = app.apiUrl + '/api/dishes';
+  const chefsApi = app.apiUrl + '/api/chefs';
+  const denied = route => route.fulfill({ status: 403, json: { ok: false, error: { code: 'FORBIDDEN' } } });
+  await page.route(chefsApi, denied);
+  await page.locator('a[href="/admin/chefs"]').click();
+  await heading('Không đủ quyền');
+  await link('Đăng xuất').waitFor();
+  await page.unroute(chefsApi, denied);
+  const resumed = page.waitForRequest(req => req.url() === chefsApi && req.method() === 'GET');
+  await page.locator('a[href="/admin/chefs"]').click();
+  assert.ok((await resumed).headers().authorization === headers.Authorization);
+  await page.locator('.page-heading').waitFor();
   const xss = '<img src=x onerror="window.injected=true">';
   assert.equal((await page.request.post(dishesApi, { headers, data: { name: xss, price: 100 } })).ok(), true);
   await link('Quản trị').click();
@@ -106,8 +137,9 @@ test('Week 7 SPA account forms use a new v2 challenge and keep navigation in the
   assert.equal(await page.locator('.auth-captcha').count(), 0);
   await button('Đăng xuất').click();
   await heading('Đăng nhập');
-  assert.equal((await page.request.get(dishesApi)).status(), 401);
-  assert.equal((await page.request.get(dishesApi, { headers })).status(), 200);
+  assert.equal((await page.request.get(dishesApi)).status(), 200);
+  assert.equal((await page.request.get(chefsApi)).status(), 401);
+  assert.equal((await page.request.get(chefsApi, { headers })).status(), 200);
   await link('Quên mật khẩu?').click();
   await page.locator('#email').fill(email);
   await button('Gửi liên kết').click();
@@ -118,6 +150,17 @@ test('Week 7 SPA account forms use a new v2 challenge and keep navigation in the
   await page.locator('#confirmPassword').fill(password + '-updated');
   await button('Lưu mật khẩu mới').click();
   await heading('Đăng nhập');
+  await fillLogin(password + '-updated');
+  await button('Đăng nhập').click();
+  await page.waitForURL(origin + '/admin/dishes');
+  await page.route(chefsApi, route => route.fulfill({ status: 401, json: { ok: false, error: { code: 'TOKEN_EXPIRED' } } }));
+  await page.locator('a[href="/admin/chefs"]').click();
+  await heading('Đăng nhập');
+  assert.equal(await link('Quản trị').isVisible(), false);
+  const guestRequest = page.waitForRequest(req => req.url().startsWith(dishesApi + '/paged?'));
+  await page.locator('.site-header nav a[href="/dishes"]').click();
+  assert.equal((await guestRequest).headers().authorization, undefined);
+  await link('Đăng nhập').click();
   await fillLogin(password + '-updated');
   await button('Đăng nhập').click();
   await page.waitForURL(origin + '/admin/dishes');

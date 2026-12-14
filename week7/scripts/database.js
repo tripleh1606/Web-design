@@ -8,8 +8,11 @@ const { runSearchSetup } = require('./setup-search');
 const action = process.argv[2];
 const cli = require.resolve('prisma/build/index.js');
 function run(args) {
+  // Prisma 6 on Windows fails to create a new SQLite file with RUST_LOG=warn.
+  const creatingSqlite = process.platform === 'win32' && action === 'push' &&
+    databaseProvider(process.env.DATABASE_URL) === 'sqlite';
   const result = spawnSync(process.execPath, [cli, ...args], {
-    cwd: api, stdio: 'inherit', env: { ...process.env, RUST_LOG: process.env.RUST_LOG || 'info' }
+    cwd: api, stdio: 'inherit', env: { ...process.env, RUST_LOG: creatingSqlite ? 'info' : process.env.RUST_LOG || 'info' }
   });
   if (result.status !== 0) process.exit(result.status || 1);
 }

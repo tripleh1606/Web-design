@@ -7,7 +7,7 @@ function jsonForm(...fields) {
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
         Object.entries(body).some(([key, value]) => !allowed.has(key) || typeof value !== 'string')) {
-      return fail(res, 400, 'VALIDATION_FAILED', 'Dữ liệu biểu mẫu không hợp lệ.');
+      return fail(res, 200, 'VALIDATION_FAILED', 'Dữ liệu biểu mẫu không hợp lệ.');
     }
     return next();
   };

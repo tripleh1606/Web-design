@@ -1,90 +1,85 @@
-# Week 7 — Soucha: tài khoản trên REST API + SPA
+# Week 7 — Soucha | Xác thực cho REST API và SPA
 
-Ứng dụng Week 7 chạy từ hai workspace `api/` và `web/`. Bản `restaurant/` là ứng dụng tham khảo cũ. Week 7 kế thừa tìm kiếm và phân trang của Week 5, đồng thời chuyển luồng tài khoản của Week 6 sang API JSON và giao diện CSR.
+Bài 1 dùng Express và Prisma trong `api/`, giao diện JavaScript chạy trong trình duyệt ở `web/`. Thư mục `restaurant/` là bản tham khảo cũ. Tuần này mọi tài khoản đã kích hoạt đều có quyền CRUD. Phần phân quyền theo vai trò và MFA nằm ở tuần 8.
 
-## Tài khoản và reCAPTCHA v2
+## Chạy ứng dụng
 
-1. Cấu hình `JWT_ACCESS_SECRET` trong `api/.env`. Để dùng đăng ký và OTP, cấu hình SMTP và cặp `RECAPTCHA_V2_SITE_KEY` / `RECAPTCHA_V2_SECRET_KEY`. Cặp Google phải thuộc loại **reCAPTCHA v2 Checkbox** và cho phép hostname của `SPA_ORIGIN`. Nếu chưa đặt cặp này, Week 7 vẫn nhận cặp biến `LOGOUT_RECAPTCHA_V2_SITE_KEY` / `LOGOUT_RECAPTCHA_V2_SECRET_KEY` cũ của Week 6 cho đăng ký và đăng nhập.
-2. Dùng `npm run setup` cho cơ sở dữ liệu mới hoặc SQLite cục bộ. Với PostgreSQL đã có dữ liệu, xem [hướng dẫn SQL](./api/sql/README.md) để chọn đúng bước bổ sung bảng tài khoản. Nếu dùng chính cơ sở dữ liệu đã có schema tài khoản Week 6, Week 7 đọc các tài khoản đó trực tiếp.
-3. Chạy `npm run dev` từ thư mục `week7`, mở <http://localhost:5173/login> và chọn **Tạo tài khoản**. Mã OTP đến qua SMTP. Checkbox bắt buộc khi đăng ký và hiện sau lần đăng nhập sai thứ ba. Link quên mật khẩu trỏ về SPA và dùng một lần.
-
-Tạo secret riêng cho bản demo và lưu kết quả vào `JWT_ACCESS_SECRET` trong `api/.env`:
-
-```powershell
-node -p "require('node:crypto').randomBytes(32).toString('base64url')"
-```
-
-`POST /api/auth/login` trả `data.accessToken` có hạn **60 giây**. SPA giữ JWT trong bộ nhớ và gửi `Authorization: Bearer <accessToken>` khi gọi API thực đơn, quản trị và đăng xuất. Khi token hết hạn hoặc tải lại trang, người dùng phải đăng nhập lại. API xác minh HS256 và thời hạn bằng secret đã nạp khi khởi động, không đọc file hay tra cơ sở dữ liệu trong bước xác minh. Đăng ký và xác minh OTP chưa cấp access token.
-
-### Demo phát lại JWT sau đăng xuất
-
-1. Đăng nhập với tài khoản demo. Trong DevTools → Network, xem phản hồi `POST /api/auth/login` và sao chép `data.accessToken`.
-2. Bấm **Đăng xuất** rồi xác nhận. Bước này chỉ yêu cầu access token còn hạn.
-3. Trong PowerShell, dán bản sao vào biến `$token`, rồi chạy lệnh dưới đây. Bản sao trả HTTP `200` nếu vẫn còn trong 60 giây kể từ lúc cấp. Chạy lại sau khi token hết hạn sẽ trả `401`, giống như khi thiếu token hoặc chữ ký bị sửa.
-
-```powershell
-$token = Read-Host "Dán access token demo"
-curl.exe -i -H "Authorization: Bearer $token" http://localhost:3001/api/dishes
-```
-
-Đăng xuất và đổi mật khẩu không thu hồi JWT đã sao chép trước khi hết hạn. JWT từ bản cũ thiếu `exp` bị từ chối.
-
-Để tạo tài khoản demo đã kích hoạt trên DB test, đặt `AUTH_SEED_EMAIL` và `AUTH_SEED_PASSWORD` trong `api/.env`, rồi chạy `npm run db:seed:auth --workspace @soucha/api`. Bộ kiểm thử giao diện tài khoản chạy bằng `npm run test:auth:browser` với Google và SMTP giả lập.
-
-## Chạy nhanh
-
-Yêu cầu Node.js 20+ và npm. Ví dụ chạy từ thư mục `week7`:
+Dùng Node.js 20 trở lên và npm. Mở terminal tại thư mục gốc repository. Dừng server tuần 6 nếu đang dùng cổng 3001.
 
 ```powershell
 cd week7
-npm install
-npm run setup # DB mới hoặc SQLite cục bộ
+npm ci
+npm run setup
 npm run dev
 ```
 
-- SPA: <http://localhost:5173/dishes>
-- Quản trị: <http://localhost:5173/admin/dishes>
-- API: <http://localhost:3001/api/dishes>
+Mở [thực đơn](http://localhost:5173/dishes), [đăng nhập](http://localhost:5173/login) hoặc [quản trị](http://localhost:5173/admin/dishes). API mặc định chạy ở `http://localhost:3001/api`.
 
-`setup` chỉ tạo `.env` nếu chưa có, generate hai Prisma Client riêng, đồng bộ schema theo `DATABASE_URL` và thêm seed còn thiếu. File `.env.example` hiện dùng PostgreSQL/Supabase giống tuần 3; điền URL thật trước khi setup. Seed không xóa hay ghi đè các bản ghi đã có. Ctrl+C dừng hai server. Nếu tuần 3 đang chạy ở cổng 3001, dừng nó trước hoặc đổi cấu hình.
+- **Máy mới** — Khi thiếu `api/.env`, setup tạo file từ [mẫu cấu hình](api/.env.example), sinh khóa JWT ngẫu nhiên 32 byte và dùng SQLite cục bộ. Setup tạo hai Prisma Client, đồng bộ SQLite và thêm dữ liệu mẫu. Có thể xem thực đơn và tìm theo tên ngay.
+- **Supabase dùng chung** — Giữ `api/.env` hiện có. Khi `DATABASE_URL` là PostgreSQL, setup mặc định chỉ tạo Prisma Client. Dùng `npm run test:live` để kiểm tra kết nối chỉ đọc. Tài khoản và dữ liệu của tuần 6 dùng được nếu schema đã đầy đủ. Xem [hướng dẫn SQL](api/sql/README.md) nếu cần bổ sung bảng. Chỉ dùng `npm run setup -- --init-postgres` cho PostgreSQL mới cần khởi tạo, vì lệnh này thay đổi schema và thêm dữ liệu.
+- **Cấu hình thủ công** — Nếu file cũ thiếu `JWT_ACCESS_SECRET`, tạo giá trị bằng `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Lưu riêng trong `api/.env`. Không commit file này. Setup giữ nguyên các file môi trường đã có.
+- **Hai origin** — `SPA_ORIGIN` phải khớp chính xác origin của web, mặc định `http://localhost:5173`. `web/.env` chứa `WEB_PORT` và `API_BASE_URL`. Đổi cấu hình xong cần khởi động lại. API xử lý preflight OPTIONS cho JSON và Authorization.
 
-Có thể chạy riêng bằng hai terminal:
+Để đăng ký thật, đặt `RECAPTCHA_V2_SITE_KEY`, `RECAPTCHA_V2_SECRET_KEY` loại Checkbox cho hostname của web. Nếu cả hai trống, hệ thống dùng cặp `LOGOUT_RECAPTCHA_V2_*` cũ. Điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM` và cặp `SMTP_USER`, `SMTP_PASS` theo nhà cung cấp. Không gửi khóa qua chat hay đưa vào ảnh nghiệm thu.
 
-```powershell
-npm start --workspace @soucha/api
-npm start --workspace @soucha/web
+Để thử đăng nhập trên SQLite khi chưa có SMTP, đặt `AUTH_SEED_EMAIL` và `AUTH_SEED_PASSWORD` trong `api/.env`, sau đó chạy `npm run db:seed:auth --workspace @soucha/api`. Lệnh tạo tài khoản viewer đã kích hoạt nếu email chưa tồn tại. Chỉ chạy trên database thử nghiệm.
+
+## Luồng JWT
+
+```mermaid
+sequenceDiagram
+    participant Web as SPA
+    participant API as Express
+    participant DB as Database
+    Web->>API: POST /api/auth/login
+    API->>DB: Đọc bộ đếm, tài khoản và hash mật khẩu
+    API->>API: Kiểm tra giới hạn, CAPTCHA nếu cần, mật khẩu và trạng thái
+    alt Tài khoản active và email đã xác minh
+        API-->>Web: 200, ok=true, accessToken, expiresIn=60
+        Web->>Web: Giữ JWT trong bộ nhớ
+        Web->>API: GET /api/chefs với Bearer
+        API->>API: Kiểm tra chữ ký, iss, aud, exp và sub
+        API->>DB: Đọc lại user, trạng thái và role theo sub
+        API-->>Web: 200 nếu hợp lệ, 401 nếu mất xác thực
+    else Sai thông tin hoặc chưa kích hoạt
+        API-->>Web: 200, ok=false, không cấp JWT
+    end
 ```
 
-## Cấu hình
+SPA giữ JWT trong biến của module `web/src/api.js` để token mất khi tải lại trang hoặc đóng tab. Không ghi vào cookie hay Web Storage. XSS vẫn có thể gửi request bằng phiên đang mở, vì vậy giao diện đưa dữ liệu người dùng vào DOM qua thuộc tính văn bản. Không dùng refresh token. Khi đăng xuất hoặc đổi mật khẩu, SPA xóa JWT. Bản sao vẫn có hiệu lực tối đa đến `exp` nếu tài khoản còn active và đã xác minh. Đổi mật khẩu cũng hủy các session SSR của tài khoản trong database chung.
 
-`api/.env`:
+| Thao tác | Kết quả cần kiểm tra |
+| --- | --- |
+| Khách xem `GET /api/dishes`, `/api/dishes/paged`, `/api/dishes/:id` | 200, có thể tìm kiếm và phân trang. Chi tiết công khai ẩn dữ liệu nhân viên và tồn kho. |
+| Ghi món, đọc hoặc ghi chefs, ingredients và quan hệ | Yêu cầu Bearer của tài khoản active. Thiếu hoặc sai JWT trả 401 `UNAUTHENTICATED`, hết hạn trả 401 `TOKEN_EXPIRED`. |
+| SPA nhận 401 / 403 | 401 xóa token và về đăng nhập. 403 giữ phiên và báo thiếu quyền. |
+| `POST /api/auth/register` | Kiểm tra CAPTCHA trước khi băm mật khẩu. Bỏ qua role do client gửi, luôn tạo viewer pending. Email mới và đã có cùng thông báo. |
+| `POST /api/auth/activate`, `/api/auth/activate/resend` | OTP 6 số, lưu hash, hạn 10 phút, dùng một lần. Gửi lại sau 60 giây, giữ số lần sai. Sai, hết hạn hoặc đã dùng trả `INVALID_OTP`. Kích hoạt xong cần đăng nhập riêng. |
+| `POST /api/auth/login` | `INVALID_CREDENTIALS` hoặc `ACCOUNT_NOT_ACTIVATED`. Từ 3 lần sai cần CAPTCHA. Thiếu trả `CAPTCHA_REQUIRED`, sai trả `INVALID_CAPTCHA`. Lần sai thứ 10 khóa 5 phút trong cửa sổ đếm 15 phút. |
+| `POST /api/auth/forgot` | Cùng phản hồi cho email có và không có tài khoản. Tối đa 3 yêu cầu mỗi email trong 15 phút. |
+| `GET /api/auth/reset`, `POST /api/auth/reset` | Link email mở trang SPA. GET chỉ kiểm tra. POST thành công tiêu thụ token, không tự đăng nhập. Link cũ, hết hạn hoặc đã dùng trả `INVALID_RESET_TOKEN`. |
+| `POST /api/auth/logout` | Cần Bearer còn hiệu lực. Khi thành công, SPA xóa token khỏi bộ nhớ. |
 
-```dotenv
-DATABASE_URL="postgresql://postgres.PROJECT_REF:YOUR_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres?sslmode=require"
-PORT=3001
-SPA_ORIGIN="http://localhost:5173"
-```
+Các lỗi nghiệp vụ trong biểu mẫu trả HTTP 200 với `ok: false`. Vượt hạn mức trả 429 `RATE_LIMITED` cùng `Retry-After`. Sự cố nhà cung cấp khi kiểm tra CAPTCHA hay thiếu cấu hình mail trả 503. Trường CAPTCHA trong JSON là `g-recaptcha-response`. Đăng ký và reset gửi cả `password` và `confirmPassword`.
 
-`web/.env`:
+## Chuyển từ tuần 6 và kiểm tra trước khi nộp
 
-```dotenv
-WEB_PORT=5173
-API_BASE_URL="http://localhost:3001/api"
-```
+| Thành phần từ SSR | Thay đổi tại tuần 7 |
+| --- | --- |
+| `credentials.js`, `captcha.js`, `recaptcha-v2.js`, `mail.js` | Giữ cách băm, xác minh và gửi thư. Link reset dùng origin của SPA. |
+| `registration.js`, `login.js`, `password-reset.js`, `throttle.js` | Dùng lại vòng đời tài khoản, OTP và giới hạn thử. Các route nhận JSON và trả mã lỗi cho SPA. |
+| Session và cookie | `api/src/auth/access-token.js` cấp và xác thực JWT. `router.js` kiểm tra các API cần đăng nhập. |
+| Form EJS | `web/src/auth.js` dựng form. `app.js` bảo vệ đường dẫn quản trị và `api.js` gửi Bearer. |
 
-Origin phải trùng chính xác (giao thức, hostname, port), không có `/` cuối. `localhost` và `127.0.0.1` là hai hostname khác nhau. Khi đổi port, cập nhật cả `SPA_ORIGIN` và `API_BASE_URL` nếu liên quan. Không có proxy API; browser gọi trực tiếp origin của API để thực hành CORS.
+**Lỗi đã sửa có thể tái hiện trên bản cũ** — Mở cửa sổ ẩn danh, truy cập `/dishes` và gọi `GET /api/dishes/paged?pageSize=12`. Bản cũ chuyển trang về login và trả 401. Sau sửa, giao diện hiện món và API trả 200. Vẫn trong cửa sổ đó, mở `/admin/dishes` phải chuyển về login và `GET /api/chefs` phải trả 401. Hai bài kiểm tra ở `tests/auth.test.js` và `tests/auth-browser.js` chạy lại các bước này.
 
-`schema.prisma` dùng PostgreSQL, kế thừa model/bảng/quan hệ của `week3/restaurant` và bổ sung cột `fts` cùng các index phục vụ tìm kiếm. Dùng cùng `DATABASE_URL` thì week5 đọc trực tiếp dữ liệu Supabase hiện có. Không cần chạy SQL tạo bảng lại trên database cũ. Sau khi điền URL, chạy `npm run db:generate --workspace @soucha/api`, `npm run db:search-setup`, `npm run test:live`, rồi restart API. Không in hoặc gửi URL có mật khẩu lên chat.
+Khi nghiệm thu, đối chiếu giao diện, Network, Application, kết quả gọi API trực tiếp và bản ghi DB. Che Authorization, email, OTP, token CAPTCHA, link reset, hash và thông tin kết nối. Kiểm thử tự động dùng dịch vụ giả lập cho CAPTCHA và email. Cần kiểm tra riêng việc nhận thư và giải CAPTCHA thật.
 
-Hai file [SQL PostgreSQL](./api/sql/README.md) nằm tại `api/sql/001-schema.sql` và `002-seed.sql`, kế thừa schema/seed tuần 3 và bổ sung phần tìm kiếm của week5. Đã kiểm thử SQL bằng PostgreSQL cục bộ qua PGlite; kết nối Supabase thật cần URL trên máy bạn.
-
-Có thể tiếp tục chạy SQLite độc lập bằng `DATABASE_URL="file:./soucha.db"`. File `api/.env.sqlite.example` có sẵn cấu hình local. Runtime tự chọn client và schema đúng provider, không cần sửa source và không ghi đè `.env`. Dữ liệu SQLite cũ vẫn tại `api/prisma/soucha.db`; đổi URL sang Supabase không tự chép các bản ghi local lên server.
-
-## Week 5: dữ liệu giả lập để thử tìm kiếm
+## Dữ liệu giả lập để thử tìm kiếm
 
 Dataset `soucha-demo-beverages-v1` có **1.200 món/biến thể**, chia đều 400 `coffee`, 400 `matcha`, 400 `houjicha`. Tên phân biệt công thức, loại sữa, nóng/đá, cỡ M/L và mức đường; giá 28.000–59.000 VND. Đây là món giả lập, không phải đơn hàng hoặc dữ liệu crawl. Mô tả có tag `[soucha-demo-beverages-v1]` để nhận biết; ảnh matcha/houjicha dùng ảnh có sẵn làm minh họa, coffee dùng placeholder của web.
 
-Chạy từ `D:\WebApplication\Web-design\week5`:
+Chạy trong thư mục `week7` trên database thử nghiệm riêng.
 
 ```powershell
 npm run db:seed:beverages -- --preview
@@ -94,7 +89,7 @@ npm run db:seed:beverages -- --apply
 
 `--preview` xem mẫu không cần database. Lệnh không có cờ chỉ kiểm tra số món sẽ thêm, không ghi. Chỉ `--apply` mới nhập vào database theo `api/.env`. Script chạy trong transaction, chỉ thêm tên chưa có, chạy lại không tạo trùng và không xóa/sửa món cũ hay quan hệ hiện tại. Nếu trùng tên với món không thuộc dataset, script dừng thay vì ghi đè. Bộ lọc giao diện có thêm Coffee; thử `/dishes?category=coffee`, tìm `Cà phê sữa`, `Matcha`, `Houjicha` hoặc sắp xếp theo giá. Dữ liệu mới không tự thêm công thức, gán đầu bếp hay thay đổi tồn kho.
 
-Week4 và week5 hiện dùng chung database Supabase theo cấu hình đã chọn; dữ liệu nhập từ week5 cũng xuất hiện khi chạy week4.
+Nếu nhiều tuần dùng chung database, dữ liệu thêm vào sẽ hiển thị ở mọi ứng dụng cùng kết nối.
 
 ## Tối ưu tải món, FTS và danh sách Chef
 
@@ -107,12 +102,13 @@ Danh sách 28 Chef đã chuyển sang thứ tự tên Việt Nam, chuyên môn P
 ## Cấu trúc
 
 ```text
-week5/
+week7/
   api/
     prisma/schema.prisma     PostgreSQL, quan hệ kế thừa và cột/index tìm kiếm
     prisma/search-setup.sql  Extension, helper và trigger cập nhật FTS
     prisma/schema.sqlite.prisma  Database local/test độc lập
     prisma/seed.js           Tám món Soucha, đầu bếp, nguyên liệu, liên kết mẫu
+    src/auth/               Đăng ký, OTP, login JWT, logout, forgot và reset
     src/app.js              Route, response, CORS, lỗi kỹ thuật
     src/validation.js       Validate JSON, whitelist, partial PATCH, parse id
     src/relations.js        Công thức, gán đầu bếp, giao dịch nguyên tử
@@ -123,6 +119,7 @@ week5/
   web/
     index.html             Document duy nhất của SPA
     server.js              Static server, fallback index.html, cấu hình public
+    src/auth.js            Form tài khoản và reCAPTCHA
     src/app.js             History router và các trang
     src/api.js             Lớp fetch, ba tầng lỗi
     src/menu-pagination.js Ba UI phân trang, tìm kiếm và lọc thực đơn
@@ -165,7 +162,7 @@ Ngay trong form thêm/sửa món, bấm **Thêm dòng nguyên liệu**, chọn n
 
 Ô **Nguyên liệu** khi chọn từ kho và ô **Món ăn** khi gán cho đầu bếp đều có tìm kiếm ngay trong danh sách xổ xuống. Bấm ô để mở, gõ tên để lọc tức thì, chấp nhận cả không dấu và không phân biệt hoa/thường (ví dụ `sua`, `duong`, `TRA DAO`). Chọn bằng chuột hoặc phím mũi tên + Enter; Esc hoặc chuyển ra ngoài để đóng. Phải chọn một kết quả hợp lệ, chỉ nhập từ khóa không được coi là đã chọn; đổi từ khóa sẽ bỏ ID cũ để tránh lưu nhầm. Món đã gán cho đầu bếp không xuất hiện trong danh sách để gán thêm.
 
-## Ba UI phân trang (week5)
+## Ba cách phân trang
 
 Trang thực đơn có thanh chọn **Số trang / Tải thêm / Cuộn liên tục**. Cả ba lấy từng phần dữ liệu qua `/api/dishes/paged`; số trang thay danh sách, hai kiểu còn lại nối thêm. Có chọn số món mỗi lượt, lọc category/trạng thái/khoảng giá và sort tên/giá trên toàn bộ tập phù hợp tại server.
 
@@ -183,13 +180,13 @@ UI mặc định 12 món/lượt, chọn 12 / 24 / 36 / 48 / 96 để khớp 4 m
 
 Hero dùng logo Soucha. Đổi bộ lọc giữ vị trí và focus, đổi trang số đưa tới vùng kết quả, và hero được tái sử dụng khi chỉ đổi query. Back/Forward khôi phục vị trí trong nội dung hiện có. Hai kiểu nối thêm vẫn bắt đầu lại từ trang 1.
 
-Kiểm tra vòng đời, vị trí cuộn, bàn phím và fallback bằng `npm run test:ui:browser`. Ảnh/checklist kết quả nằm trong `tests/results/` và được gitignore. Kế hoạch: [UI-REDESIGN-PLAN.md](./UI-REDESIGN-PLAN.md).
+Chạy `npm run test:pagination:browser` để kiểm tra điều hướng, vị trí cuộn và bàn phím.
 
 ## API contract
 
-**Tìm kiếm thông minh tự động:** `mode=smart` kết hợp full-text với bỏ dấu tiếng Việt, Levenshtein và trigram trên từng từ. UI không có ô Cách tìm. `houjicha whisk`, `houcha` và `houjcha whsik` tìm được **Houjicha Cold Whisk**; `kswh` là gợi ý ký tự yếu khi không có kết quả tốt hơn. Các ca `báh bì → Bánh bò` được kiểm tra trên database test riêng. Ô Sắp xếp chỉ cho chọn tên/giá/mới nhất; nếu chưa chọn thì hệ thống tự sắp xếp phù hợp. Cả ba kiểu phân trang giữ từ khóa và điều kiện. [Cách sử dụng, điểm tương đồng và giới hạn](./docs/full-text-search.md). Sau khi pull code, chạy `npm run db:search-setup` để cài extension/helper rồi restart `npm run dev`. `npm run test:fulltext:browser` kiểm tra UI bằng PostgreSQL cục bộ.
+**Tìm kiếm thông minh tự động:** `mode=smart` kết hợp full-text với bỏ dấu tiếng Việt, Levenshtein và trigram trên từng từ. UI không có ô Cách tìm. `houjicha whisk`, `houcha` và `houjcha whsik` tìm được **Houjicha Cold Whisk**; `kswh` là gợi ý ký tự yếu khi không có kết quả tốt hơn. Các ca `báh bì → Bánh bò` được kiểm tra trên database test riêng. Ô Sắp xếp chỉ cho chọn tên/giá/mới nhất; nếu chưa chọn thì hệ thống tự sắp xếp phù hợp. Cả ba kiểu phân trang giữ từ khóa và điều kiện. [Cách sử dụng, điểm tương đồng và giới hạn](./docs/full-text-search.md). Chỉ chạy `npm run db:search-setup` nếu PostgreSQL cần cài các hàm tìm kiếm và nhóm đã thống nhất thay đổi schema. `npm run test:fulltext:browser` kiểm tra UI bằng PostgreSQL cục bộ.
 
-Week5 có thêm **`GET /api/dishes/paged?page=1&pageSize=10`** dùng chung cho UI số trang, Load More và Infinite Scroll. API phân trang tại database, trả `{ ok: true, data: { items, total, page, pageSize }, error: null }`; tối đa 100 món/trang. Hỗ trợ `q`, `category`, `minPrice`, `maxPrice`, `available`, `sort`, áp dụng trước phân trang. Contract và hướng dẫn tích hợp: [docs/pagination-api.md](./docs/pagination-api.md). Chạy `npm run test:pagination:live` để xác nhận từng trang trên Supabase mà không sửa dữ liệu.
+API **`GET /api/dishes/paged?page=1&pageSize=10`** dùng chung cho UI số trang, Load More và Infinite Scroll. API phân trang tại database, trả `{ ok: true, data: { items, total, page, pageSize }, error: null }`; tối đa 100 món/trang. Hỗ trợ `q`, `category`, `minPrice`, `maxPrice`, `available`, `sort`, áp dụng trước phân trang. Contract và hướng dẫn tích hợp: [docs/pagination-api.md](./docs/pagination-api.md). Chạy `npm run test:pagination:live` để xác nhận từng trang trên Supabase mà không sửa dữ liệu.
 
 Cho mỗi resource trong ba tên trên:
 
@@ -205,7 +202,7 @@ Handler thành công hoặc lỗi nghiệp vụ đều trả **200** theo quy ư
 
 API kiểm tra kiểu JSON: `price`/`stock` là số nguyên không âm, `available` là boolean, không tự đổi chuỗi số thành số. `name` bắt buộc cả ba model; `specialty` và `unit` cũng bắt buộc theo form tuần 3. Trường tùy chọn có giới hạn độ dài; đường dẫn ảnh chỉ cho phép `/beverages/...`. Id sai định dạng trả `NOT_FOUND` trước khi query database. PATCH bỏ qua trường không thuộc whitelist; body không có trường cập nhật hợp lệ trả lỗi `_form`.
 
-GET món hỗ trợ thêm `category`, `sort=price-asc|price-desc` như tuần 3. GET chi tiết món trả thêm `ingredients`, `chefs`, `servings`. POST/PATCH món có thể nhận:
+GET món hỗ trợ thêm `category`, `sort=price-asc|price-desc` như tuần 3. GET chi tiết món trả thêm `ingredients` và `servings`. Với JWT hợp lệ, phản hồi còn có `chefs` và chi tiết kho. POST/PATCH món có thể nhận:
 
 ```json
 {
@@ -226,13 +223,16 @@ API quan hệ: GET/POST `/api/dishes/:id/ingredients`; GET/PATCH/DELETE `/api/di
 
 ```powershell
 npm test
+npm run test:auth:browser
 npm run test:browser
+npm run test:pagination:browser
+npm run test:fulltext:browser
 npm run test:live
 ```
 
-### Bruno (contract trên API đang chạy)
+### Bruno cho CRUD trên database thử nghiệm
 
-API phải listen `PORT` (mặc định 3001), ví dụ `npm start --workspace @soucha/api`.
+Collection cũ có thao tác ghi. Chỉ chạy với database thử nghiệm, cấu hình Bearer cho các request cần xác thực. API mặc định chạy ở cổng 3001.
 
 ```powershell
 npm run test:bruno

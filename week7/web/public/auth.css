@@ -12,6 +12,8 @@
 .auth-card .field input { width: 100%; }
 .auth-card .actions { margin-top: 16px; flex-wrap: wrap; }
 .auth-message:not(:empty) { color: var(--green); }
+.auth-help { font-size: 14px; line-height: 1.6; margin: 0 0 18px; }
+.auth-help a { color: var(--green); text-decoration: underline; font-weight: 600; }
 .auth-links { display: flex; gap: 12px 20px; flex-wrap: wrap; margin-top: 20px; }
 .auth-links a { color: var(--green); text-decoration: underline; }
 .auth-captcha { margin-top: 12px; }

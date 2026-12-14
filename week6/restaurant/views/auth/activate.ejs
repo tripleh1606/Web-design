@@ -30,21 +30,22 @@
 
       <div class="auth-resend">
         <h2>Chưa nhận được mã?</h2>
-        <p>Kiểm tra hộp thư rác hoặc yêu cầu gửi lại mã.</p>
-        <form method="POST" action="/activate/resend" class="auth-form">
+        <p>Kiểm tra thư rác và địa chỉ email. Tài khoản đã kích hoạt sẽ không nhận mã OTP mới.</p>
+        <form method="POST" action="/activate/resend" class="auth-form" data-resend-wait="<%= resendWait %>">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <div class="field">
             <label for="resend-email">Email nhận mã</label>
             <input id="resend-email" type="email" name="email" maxlength="254" value="<%= values.email %>" placeholder="ban@example.com" autocomplete="email" autocapitalize="none" spellcheck="false" required>
           </div>
-          <button class="button secondary auth-resend-submit" type="submit">Gửi lại mã OTP <span aria-hidden="true">↗</span></button>
+          <button class="button secondary auth-resend-submit" type="submit"><span data-resend-label>Gửi lại mã OTP</span> <span aria-hidden="true">↗</span></button>
           <p class="auth-helper">Chờ ít nhất 60 giây giữa hai lần gửi. Gửi lại không đặt lại số lần nhập sai.</p>
         </form>
       </div>
 
-      <div class="auth-switch">Đã kích hoạt? <a href="/login">Đăng nhập</a></div>
+      <div class="auth-switch">Đã kích hoạt? <a href="/login">Đăng nhập</a> · <a href="/forgot">Quên mật khẩu?</a></div>
       <a class="auth-secondary-link" href="/register">Tạo tài khoản khác</a>
     <% } %>
   </div>
 </section>
+<script src="/auth.js" defer></script>
 <%- include('../partials/footer') %>

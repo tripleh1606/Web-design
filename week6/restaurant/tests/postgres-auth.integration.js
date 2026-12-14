@@ -24,8 +24,7 @@ test('disposable PostgreSQL: real OTP concurrency, persistent sessions and scope
   const sent = [];
   const app = createApp({ prisma, logger: { error() {} }, authConfig: { appBaseUrl: 'http://localhost:3001', recaptchaSiteKey: 'test-v2' },
     mailer: { isConfigured: () => true, async sendActivationOtp(message) { sent.push(message); } },
-    recaptchaVerifier: { async verify(token) { return { ok: token === 'fixture-proof', reason: 'invalid' }; } },
-    logoutRecaptchaVerifier: { siteKey: 'test-v2', isConfigured: () => true, async verify(token) { return { ok: token === 'fixture-logout', reason: 'invalid' }; } }
+    recaptchaVerifier: { async verify(token) { return { ok: token === 'fixture-proof', reason: 'invalid' }; } }
   });
   async function start() {
     server = app.listen(0, '127.0.0.1');
@@ -72,7 +71,7 @@ test('disposable PostgreSQL: real OTP concurrency, persistent sessions and scope
     assert.equal((await request('/dishes', { sid: a.sid })).status, 200);
     await stop(); await prisma.$disconnect(); base = await start();
     assert.equal((await request('/dishes', { sid: a.sid })).status, 200, 'Same cookie survives app/store reconnection');
-    assert.equal((await request('/logout', { sid: a.sid, data: { _csrf: a.row.csrfToken, 'g-recaptcha-response': 'fixture-logout' } })).status, 303);
+    assert.equal((await request('/logout', { sid: a.sid, data: { _csrf: a.row.csrfToken } })).status, 303);
     assert.equal((await request('/dishes', { sid: a.sid })).status, 303);
     assert.equal((await request('/dishes', { sid: b.sid })).status, 200);
     assert.equal(await prisma.session.findUnique({ where: { sidHash: hashToken(a.sid) } }), null);

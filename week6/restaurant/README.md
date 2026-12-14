@@ -2,9 +2,11 @@
 
 Nhóm chốt **PostgreSQL trên Supabase**, kế thừa week5. Prisma dùng provider postgresql; không đổi .env sang file SQLite. Slide yêu cầu store bền vững, còn lựa chọn PostgreSQL là quyết định của nhóm.
 
-## Module logout và reCAPTCHA v2
+## Xác thực tài khoản tuần 6
 
-Đã ghép đăng ký OTP, login/session, logout v2 và forgot/reset password vào app chính theo [plan chung](../plan/auth-parallel-plan.md). Xem [quyết định ghép conflict](docs/auth-merge-resolution.md) và [hướng dẫn key logout](docs/logout-integration.md).
+Xem [sơ đồ và cách kiểm tra bốn luồng](docs/auth-demo.md) để chuẩn bị demo với hai cửa sổ trình duyệt.
+
+Đã ghép đăng ký OTP, login/session, đăng xuất và forgot/reset password vào app chính theo [plan chung](../plan/auth-parallel-plan.md). Xem [quyết định ghép conflict](docs/auth-merge-resolution.md) và [hướng dẫn đăng xuất](docs/logout-integration.md).
 
 `npm test` kiểm tra HTTP và các nhánh lỗi bằng store/provider inject. Không coi kết quả test cô lập là bằng chứng Google/SMTP/PostgreSQL thật. Chỉ điền secret cục bộ trong `.env`; `.env.example` chỉ chứa placeholder.
 
@@ -24,9 +26,9 @@ Phần xử lý React `useState`/`fetch`/Next API của menu và quản trị đ
 Yêu cầu Node.js 20 trở lên và Session pooler URL (port 5432) của Supabase.
 
 ```powershell
-cd D:\WebApplication\Web-design\week6\restaurant
+Set-Location week6/restaurant
 npm ci
-# Chỉ copy nếu chưa có .env; không ghi đè cấu hình/key thật.
+# Chỉ tạo .env nếu chưa có cấu hình cục bộ.
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
@@ -43,7 +45,10 @@ npm start
 Mở `http://localhost:3001/register`, kích hoạt OTP qua email tại `/activate`, rồi login tại `/login`. Header mở `/logout/confirm`; `/forgot` và `/reset` phục vụ quên mật khẩu. `/dishes` và mọi `/admin` yêu cầu đăng nhập. Restart app sau khi thay cấu hình. Không tự chạy `db:push`/seed trên database dùng chung khi chưa chọn và review đích.
 ## Tài khoản và bảo mật
 
-Register/login đã chuyển sang **reCAPTCHA v2 Checkbox**. Register luôn có checkbox; login cần từ 3 lần sai do server quyết định. Auth dùng `RECAPTCHA_V2_SITE_KEY`/`RECAPTCHA_V2_SECRET_KEY`. Nếu cả hai giá trị đều vắng/rỗng, auth dùng nguyên cặp `LOGOUT_RECAPTCHA_V2_SITE_KEY`/`LOGOUT_RECAPTCHA_V2_SECRET_KEY` đã cấu hình cho cùng hostname. Nếu đã điền một biến auth thì phải điền đủ cặp, không trộn một nửa cặp auth với một nửa cặp logout. Logout vẫn có thể dùng cặp riêng. Backend kiểm tra kết quả Google/hostname; Google kiểm tra expiry/single-use. V2 không có action/score và không chứng minh token thuộc riêng một form khi dùng chung key. Site key được công khai, secret chỉ ở backend.
+- Để tách CAPTCHA đăng nhập khỏi đăng ký, cấu hình đủ `LOGIN_RECAPTCHA_V2_SITE_KEY` và `LOGIN_RECAPTCHA_V2_SECRET_KEY` bằng một cặp khóa v2 khác. Để trống cả hai nếu dùng chung. Khi dùng chung, backend không thể xác định token được tạo ở form nào.
+- Khi đăng xuất, xác nhận trên form để thu hồi phiên hiện tại. Server kiểm tra session và CSRF. Đăng xuất không yêu cầu CAPTCHA.
+
+Register/login đã chuyển sang **reCAPTCHA v2 Checkbox**. Register luôn có checkbox; login cần từ 3 lần sai do server quyết định. Auth dùng `RECAPTCHA_V2_SITE_KEY`/`RECAPTCHA_V2_SECRET_KEY`. Nếu cả hai giá trị đều vắng/rỗng, auth dùng nguyên cặp `LOGOUT_RECAPTCHA_V2_SITE_KEY`/`LOGOUT_RECAPTCHA_V2_SECRET_KEY` đã cấu hình cho cùng hostname. Nếu đã điền một biến auth thì phải điền đủ cặp, không trộn một nửa cặp auth với một nửa cặp logout. Backend kiểm tra kết quả Google/hostname; Google kiểm tra expiry/single-use. V2 không có action/score và không chứng minh token thuộc riêng một form khi dùng chung key. Site key được công khai, secret chỉ ở backend.
 
 Slide yêu cầu email OTP, link reset và thông báo password đã đổi, không bắt buộc SMTP hay nhà cung cấp. Giữ **Nodemailer + SMTP** đang có vì gửi được cả ba loại thư; email và CAPTCHA là hai phần độc lập nên v2 không yêu cầu thay transport. SMTP cần `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` và cả `SMTP_USER`/`SMTP_PASS` khi dịch vụ yêu cầu. Thông thường port 587 dùng `SMTP_SECURE=false` để nâng cấp STARTTLS; port 465 dùng `true` cho TLS ngay khi kết nối. Lấy thông số thật từ nhà cung cấp, không tự điền placeholder như credential. Xem [cấu hình và nghiệm thu email](docs/email-setup.md).
 
@@ -81,7 +86,7 @@ npm run test:live
 
 `npm test` dùng dữ liệu giả. Test PostgreSQL opt-in tạo schema `auth_test_<random>` và xóa đúng schema đó sau test; smoke restart tạo/xóa user/session fixture trong DB thử nghiệm được chọn. Provider vẫn inject. Nghiệm thu thật cần inbox và cặp key đúng loại, browser, PostgreSQL và replay cookie; không dùng test pass để thay bằng chứng này.
 
-Sau chuyển v2, `npm test` đạt **78/78**: gồm HTTP/provider inject và một SMTP loopback cục bộ nhận đủ ba loại thư thật qua giao thức SMTP. Loopback chưa chứng minh TLS/authentication của nhà cung cấp hoặc thư đến inbox bên ngoài; các bước Google/SMTP/PostgreSQL/browser thật vẫn còn chờ nghiệm thu.
+Bộ test kiểm tra HTTP, các dịch vụ giả lập và SMTP qua máy chủ cục bộ. Để xác nhận thư đến hộp thư thật và checkbox Google hoạt động, chạy thêm [các bước trên trình duyệt](docs/auth-demo.md).
 
 Smoke kiểm tra CSRF và restart tiến trình khi session còn sống, rồi logout và kiểm tra replay sid trả 303 `/login`. Test `smoke-lifecycle.test.js` chạy cùng chuỗi kiểm tra trên HTTP/store cô lập và chứng minh chuỗi đó phát hiện mất session khi khởi tạo lại app; chưa thay thế smoke với PostgreSQL/tiến trình thật.
 
@@ -96,8 +101,7 @@ Smoke kiểm tra CSRF và restart tiến trình khi session còn sống, rồi l
 - Theo speaker notes slide 48, 49 và 54, **mọi tài khoản active đã xác minh email và có session hợp lệ được dùng toàn bộ CRUD**, kể cả `role='viewer'`. Sau login chuyển tới `/admin/dishes`; header hiển thị link Quản lý cho user đã xác thực. Phân quyền theo role thuộc bài sau.
 - Các route đọc/ghi vẫn kiểm tra session ở server; anonymous, pending, chưa xác minh email, expired hoặc revoked bị chuyển `303 /login`. POST/PATCH/DELETE vẫn cần CSRF hợp lệ.
 - Seed demo dùng `AUTH_SEED_EMAIL` và `AUTH_SEED_PASSWORD` (8–128 ký tự); `npm run db:seed:auth` chỉ tạo tài khoản viewer active mới. Không còn tùy chọn `AUTH_SEED_ROLE`; seed không thay password, status hoặc role của tài khoản đã tồn tại. Chỉ chạy seed tường minh trên DB đã chọn.
-- Kiểm tra sau hiệu chỉnh: `node --test --test-isolation=none tests/*.test.js` đạt **81/81**, không fail/skip. Chế độ chạy cùng tiến trình được dùng vì môi trường này chặn tiến trình con của test runner (`spawn EPERM`). Có kiểm tra HTTP login viewer → tạo món → logout → chặn request ghi với sid cũ, CRUD/PATCH/DELETE/quan hệ bằng viewer, CSRF sai, pending/expired/revoked và session qua khởi tạo lại app cô lập.
-- Đây là kiểm chứng HTTP/store/provider cô lập và SMTP loopback. Chưa chạy thêm migration/seed hoặc ghi DB dùng chung trong lượt hiệu chỉnh; chưa thay thế nghiệm thu Google/SMTP bên ngoài, PostgreSQL và restart tiến trình thật.
+- Bộ test bao gồm CRUD bằng tài khoản viewer, quan hệ giữa các bảng, từ chối CSRF sai và từ chối session hết hạn hoặc đã bị thu hồi.
 - Nhật ký triển khai, backup, thay đổi và đính chính: `../track_what_GPT-6_does.md`.
 ## Form đăng nhập, đăng ký và xử lý HTTP 403
 
@@ -107,4 +111,4 @@ Lỗi đã tái hiện bằng Chrome: `Referrer-Policy: no-referrer` khiến sub
 
 Trang 403 có mã `FORM_STALE`, `SESSION_EXPIRED` hoặc `ORIGIN_MISMATCH`, giải thích và link GET mở lại đúng form. Nếu form đã mở trước khi cookie đổi/hết hạn, mở lại form rồi nhập lại; không tự gửi lại password hoặc bỏ qua CSRF. Sau sửa backend, dừng `npm start` bằng Ctrl+C rồi chạy lại, mở mới `http://localhost:3001/register` (giữ cùng hostname với `APP_BASE_URL`).
 
-Kiểm chứng lần này: **83/83 test** bằng `node --test --test-isolation=none tests/*.test.js`; Chrome kiểm tra native HTML POST có Origin null, form cũ bị chặn và mở lại form gửi được tới bước validation (store cô lập). Giao diện được kiểm tra trên Chrome desktop và 375/320px, không tràn ngang, nút hiện/ẩn password hoạt động. Kiểm tra live chỉ mở form và gửi dữ liệu không hợp lệ: có session ẩn danh/counter phát sinh theo cơ chế app, không tạo user, không gửi email, không sửa món hoặc schema. Chưa nghiệm thu trọn luồng đăng ký bằng Google CAPTCHA và email thật.
+Các URL như `/login/` và `/Register/` cũng phải nhận session ẩn danh và token CSRF. Test trong `tests/csrf-recovery.test.js` kiểm tra các biến thể này khi trình duyệt chưa có cookie.

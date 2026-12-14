@@ -8,7 +8,7 @@ const { resolveAuthConfig } = require('./auth/config');
 const { attachSessionMiddleware, requireLogin, requireCsrf, clearSessionCookie } = require('./auth/session');
 const { createRecaptchaVerifier } = require('./auth/captcha');
 const { createLoginRouter } = require('./auth/login');
-const { createLogoutRouter, createLogoutRecaptchaFromEnv } = require('./auth/logout');
+const { createLogoutRouter } = require('./auth/logout');
 const { createRegistrationRouter } = require('./auth/registration');
 const { createSmtpMailer } = require('./auth/mail');
 const { createPasswordResetRouter } = require('./auth/password-reset');
@@ -21,7 +21,7 @@ function parsePositiveInt(value) {
   return Number.isSafeInteger(n) && n <= 2147483647 ? n : null;
 }
 
-function createApp({ prisma, logger = console, mailer, recaptchaVerifier, logoutRecaptchaVerifier, authConfig: overrides } = {}) {
+function createApp({ prisma, logger = console, mailer, recaptchaVerifier, authConfig: overrides } = {}) {
   if (!prisma) throw new Error('A Prisma client is required.');
 
   const app = express();
@@ -48,8 +48,7 @@ function createApp({ prisma, logger = console, mailer, recaptchaVerifier, logout
   app.use(createPasswordResetRouter({ prisma, mailer: authMailer, authConfig, logger }));
   app.use(createLoginRouter({ prisma, recaptchaVerifier: captcha, authConfig }));
   app.use(createLogoutRouter({
-    prisma, authConfig, requireLogin, requireCsrf, clearSessionCookie,
-    recaptchaVerifier: logoutRecaptchaVerifier || createLogoutRecaptchaFromEnv({ ...process.env, APP_BASE_URL: authConfig.appBaseUrl })
+    prisma, authConfig, requireLogin, requireCsrf, clearSessionCookie
   }));
   app.use(['/dishes', '/admin'], requireLogin, (req, res, next) => (
     ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : requireCsrf(req, res, next)

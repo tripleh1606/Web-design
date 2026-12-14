@@ -1,4 +1,24 @@
 /* Client helpers improve the form; the server always checks CSRF and CAPTCHA. */
+document.querySelectorAll('form[data-resend-wait]').forEach(form => {
+  const email = form.elements.email;
+  const original = email.value.trim();
+  const button = form.querySelector('button[type="submit"]');
+  const label = button.querySelector('[data-resend-label]');
+  const ready = label.textContent;
+  const deadline = Date.now() + Number(form.dataset.resendWait) * 1000;
+  let timer;
+  function update() {
+    clearTimeout(timer);
+    const seconds = Math.ceil((deadline - Date.now()) / 1000);
+    button.disabled = seconds > 0 && email.value.trim() === original;
+    label.textContent = button.disabled ? `Gửi lại sau ${seconds} giây` : ready;
+    if (button.disabled) timer = setTimeout(update, 1000);
+  }
+  email.addEventListener('input', update);
+  window.addEventListener('pageshow', update);
+  update();
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach(button => {
   const input = document.getElementById(button.getAttribute('aria-controls'));
   if (!input) return;

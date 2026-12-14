@@ -79,12 +79,8 @@ Owner: [password reset](auth-password-reset-english.md); slide 39–46, 55, 61.
 
 Bằng chứng lưu tại `restaurant/evidence/auth/` khi đã chạy. Với yêu cầu chưa chạy được phải ghi “chưa kiểm chứng” cùng prerequisite; không đánh dấu đủ bài chỉ vì tài liệu/test code đã tồn tại.
 
-## 6. Bổ sung của người dùng — reCAPTCHA v2 cho logout
+## 6. Xác nhận đăng xuất
 
-Phần mở rộng này không được ghi thành yêu cầu có sẵn trong slide. Module logout đã ghép vào nền login/session; vẫn cần nghiệm thu Google v2 và persistent store thật.
-
-- GET /logout/confirm hiện checkbox v2, không hủy phiên; GET /logout vẫn 404.
-- POST requireLogin → CSRF → siteverify với key v2 riêng → delete current session → clear cookie → 303 login.
-- CAPTCHA sai/dùng lại/thiếu không hủy phiên; provider/config lỗi là lỗi kỹ thuật, không bypass.
-- V2 không có action/score; hostname phải khớp cấu hình origin, Google quyết định expiry/single-use.
-- Kiểm tra fixture đã có trong tests/auth-logout.test.js và recaptcha-v2.test.js; vẫn cần login/helper thật, key thật, browser và PostgreSQL để hoàn thành S06–S09.
+- GET /logout/confirm hiển thị form có CSRF, không tải CAPTCHA và giữ nguyên phiên.
+- POST /logout kiểm tra session và CSRF, thu hồi phiên hiện tại, xóa cookie và trả 303 về /login.
+- Kiểm tra S06–S09 với hai phiên độc lập. Khi đăng xuất trên máy A, máy B vẫn truy cập được.

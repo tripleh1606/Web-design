@@ -15,7 +15,7 @@
       <nav class="header-nav" aria-label="Điều hướng chính">
         <a href="/dishes">Thực đơn</a>
         <% if (typeof currentUser !== 'undefined' && currentUser) { %>
-          <a href="/admin/dishes">Quản lý</a><span><%= currentUser.email %></span>
+          <a href="/admin/dishes">Quản lý</a><span class="account-email"><%= currentUser.email %></span>
           <a href="/logout/confirm">Đăng xuất</a>
         <% } else { %>
           <a href="/login">Đăng nhập</a><a href="/register">Đăng ký</a>

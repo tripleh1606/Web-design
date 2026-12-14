@@ -2,6 +2,27 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveAuthConfig } = require('../src/auth/config');
 
+test('a separate login key pair binds v2 verification to the intended form', async () => {
+  const { createRecaptchaVerifier } = require('../src/auth/captcha');
+  const env = {
+    RECAPTCHA_V2_SITE_KEY: 'register-site', RECAPTCHA_V2_SECRET_KEY: 'register-secret',
+    LOGIN_RECAPTCHA_V2_SITE_KEY: 'login-site', LOGIN_RECAPTCHA_V2_SECRET_KEY: 'login-secret'
+  };
+  for (const key of ['LOGIN_RECAPTCHA_V2_SITE_KEY', 'LOGIN_RECAPTCHA_V2_SECRET_KEY']) {
+    assert.throws(() => resolveAuthConfig({}, { ...env, [key]: '' }), /LOGIN_RECAPTCHA_V2/);
+  }
+  assert.throws(() => resolveAuthConfig({}, { ...env, LOGIN_RECAPTCHA_V2_SITE_KEY: 'register-site' }), /distinct/);
+  const verifier = createRecaptchaVerifier(resolveAuthConfig({}, env), async (_url, { body }) => ({
+    ok: true, json: async () => ({
+      success: body.get('secret') === body.get('response') + '-secret', hostname: 'localhost'
+    })
+  }));
+  for (const form of ['login', 'register']) {
+    assert.equal((await verifier.verify(form, form)).ok, true);
+    assert.equal((await verifier.verify(form, form === 'login' ? 'register' : 'login')).ok, false);
+  }
+});
+
 test('session configuration honors plan minute/hour variables and documented defaults', () => {
   const configured = resolveAuthConfig({}, { SESSION_IDLE_MINUTES: '1', SESSION_MAX_HOURS: '2' });
   assert.equal(configured.sessionIdleMs, 60_000);

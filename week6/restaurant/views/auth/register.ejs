@@ -38,7 +38,7 @@
         <p class="auth-helper" data-captcha-message role="status"><%= recaptchaSiteKey ? 'Tích ô xác minh để tiếp tục.' : 'Dịch vụ xác minh chưa được cấu hình. Vui lòng thử lại sau.' %></p>
       </div>
       <button class="button primary auth-submit" type="submit" <% if (!recaptchaSiteKey) { %>disabled<% } %>>Tạo tài khoản <span aria-hidden="true">↗</span></button>
-      <p class="auth-footnote">Bạn sẽ nhận mã OTP qua email để kích hoạt tài khoản.</p>
+      <p class="auth-footnote">Chỉ tài khoản chưa kích hoạt mới nhận mã OTP qua email.</p>
     </form>
     <div class="auth-switch">Đã có tài khoản? <a href="/login">Đăng nhập</a></div>
     <a class="auth-secondary-link" href="/activate">Đã có mã OTP? Kích hoạt tài khoản</a>

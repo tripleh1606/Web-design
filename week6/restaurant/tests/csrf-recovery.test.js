@@ -3,6 +3,20 @@ const assert = require('node:assert/strict');
 const { createApp } = require('../src/app');
 const { createAuthStore } = require('./helpers/auth-store');
 
+test('form URLs accepted by Express with mixed case or a trailing slash issue a session and CSRF token', async () => {
+  const app = createApp({ prisma: createAuthStore() });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    for (const path of ['/login/', '/Register/', '/ACTIVATE/', '/forgot/']) {
+      const response = await fetch('http://127.0.0.1:' + server.address().port + path, { redirect: 'manual' });
+      assert.equal(response.status, 200, path);
+      assert.match(response.headers.get('set-cookie') || '', /^sid=[a-f0-9]{64};/, path);
+      assert.match(await response.text(), /name="_csrf" value="[a-f0-9]{64}"/, path);
+    }
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('stale registration form is rejected with a recovery link; a fresh form works without weakening CSRF', async () => {
   const prisma = createAuthStore();
   let captchaCalls = 0;

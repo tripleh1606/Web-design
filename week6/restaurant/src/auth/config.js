@@ -37,6 +37,12 @@ function resolveAuthConfig(overrides = {}, env = process.env) {
   const hasAuthV2Key = Boolean(env.RECAPTCHA_V2_SITE_KEY || env.RECAPTCHA_V2_SECRET_KEY);
   const v2SiteKey = hasAuthV2Key ? env.RECAPTCHA_V2_SITE_KEY : env.LOGOUT_RECAPTCHA_V2_SITE_KEY;
   const v2SecretKey = hasAuthV2Key ? env.RECAPTCHA_V2_SECRET_KEY : env.LOGOUT_RECAPTCHA_V2_SECRET_KEY;
+  const loginSite = env.LOGIN_RECAPTCHA_V2_SITE_KEY;
+  const loginSecret = env.LOGIN_RECAPTCHA_V2_SECRET_KEY;
+  if (Boolean(loginSite) !== Boolean(loginSecret)) throw new Error('Both LOGIN_RECAPTCHA_V2 keys are required.');
+  if (loginSite && (loginSite === v2SiteKey || loginSecret === v2SecretKey)) {
+    throw new Error('Use a distinct LOGIN_RECAPTCHA_V2 key pair or leave both settings empty.');
+  }
   if (production && overrides.cookieSecure === false) throw new Error('Production requires Secure cookies');
   return {
     appBaseUrl: url.origin, sessionCookieName,
@@ -46,6 +52,8 @@ function resolveAuthConfig(overrides = {}, env = process.env) {
     cookieSecure: production || url.protocol === 'https:' || overrides.cookieSecure === true,
     recaptchaSiteKey: overrides.recaptchaSiteKey ?? v2SiteKey ?? '',
     recaptchaSecretKey: overrides.recaptchaSecretKey ?? v2SecretKey ?? '',
+    loginRecaptchaSiteKey: loginSite,
+    loginRecaptchaSecretKey: loginSecret,
     ...POLICY
   };
 }

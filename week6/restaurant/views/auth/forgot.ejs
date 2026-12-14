@@ -1,24 +1,24 @@
-<%- include('../partials/header', { title }) %>
-<section class="admin-content">
-  <h1>Quên mật khẩu</h1>
-  <% if (notice) { %>
-    <p class="form-notice" role="status"><%= notice %></p>
-  <% } %>
-  <% if (errors.form) { %>
-    <p class="form-alert" role="alert"><%= errors.form %></p>
-  <% } %>
-  <% if (errors.email) { %>
-    <p class="form-alert" role="alert"><%= errors.email %></p>
-  <% } %>
-  <form method="POST" action="/forgot" class="form-card">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <label>Email
-      <input type="email" name="email" maxlength="254" value="<%= values.email %>" autocomplete="email" required>
-    </label>
-    <button type="submit">Gửi liên kết đặt lại</button>
-  </form>
-  <div style="margin-top: 1rem;">
-    <a href="/login">Quay lại đăng nhập</a> · <a href="/register">Đăng ký tài khoản</a>
+<%- include('../partials/header', { title, authPage: true }) %>
+<section class="auth-page" aria-labelledby="forgot-title">
+  <div class="auth-panel">
+    <header class="auth-intro">
+      <span class="auth-eyebrow">Khôi phục tài khoản</span>
+      <h1 id="forgot-title">Quên mật khẩu?</h1>
+      <p>Nhập email đăng ký để yêu cầu liên kết đặt lại mật khẩu. Liên kết mới nhất có hiệu lực trong 15 phút.</p>
+    </header>
+    <% if (notice) { %><p class="auth-notice" role="status"><%= notice %></p><% } %>
+    <% if (errors.form) { %><p class="form-alert auth-alert" role="alert"><%= errors.form %></p><% } %>
+    <form method="POST" action="/forgot" class="auth-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field">
+        <label for="forgot-email">Địa chỉ email</label>
+        <input id="forgot-email" type="email" name="email" maxlength="254" value="<%= values.email %>" placeholder="ban@example.com" autocomplete="email" required
+          <% if (errors.email) { %>aria-invalid="true" aria-describedby="forgot-error"<% } %>>
+        <% if (errors.email) { %><p class="field-error" role="alert" id="forgot-error"><%= errors.email %></p><% } %>
+      </div>
+      <button type="submit" class="button primary auth-submit">Gửi liên kết đặt lại <span aria-hidden="true">↗</span></button>
+    </form>
+    <div class="auth-switch"><a href="/login">Quay lại đăng nhập</a> · <a href="/register">Tạo tài khoản</a></div>
   </div>
 </section>
 <%- include('../partials/footer') %>

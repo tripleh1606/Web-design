@@ -19,7 +19,7 @@ function createLoginRouter({ prisma, accessTokens, recaptchaVerifier, throttle }
   }), asyncRoute(async (req, res) => {
     const email = normalizeEmail(req.body.email), password = req.body.password, emailKey = hashToken(email);
     if (!validateEmail(email) || typeof password !== 'string' || password.length < 1 || password.length > 128) {
-      return fail(res, 400, 'VALIDATION_FAILED', 'Thông tin đăng nhập không hợp lệ.');
+      return fail(res, 200, 'VALIDATION_FAILED', 'Thông tin đăng nhập không hợp lệ.');
     }
     const readAttempt = async tx => {
       await lock(tx, `login:${emailKey}`);
@@ -35,7 +35,8 @@ function createLoginRouter({ prisma, accessTokens, recaptchaVerifier, throttle }
     // Provider latency must not hold an interactive transaction or a database lock.
     const snapshot = await prisma.$transaction(readAttempt);
     let proof;
-    if (!snapshot.retry && snapshot.needsCaptcha) {
+    const hasCaptcha = Boolean(req.body['g-recaptcha-response']?.trim());
+    if (!snapshot.retry && snapshot.needsCaptcha && hasCaptcha) {
       proof = await recaptchaVerifier.verify(req.body['g-recaptcha-response'], 'login');
     }
     const outcome = snapshot.retry ? snapshot : await prisma.$transaction(async tx => {
@@ -69,12 +70,14 @@ function createLoginRouter({ prisma, accessTokens, recaptchaVerifier, throttle }
       res.set('Retry-After', String(outcome.retry));
       return fail(res, 429, 'RATE_LIMITED', 'Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau.', { needsCaptcha: true });
     }
-    if (outcome.captcha) return fail(res, outcome.unavailable ? 503 : 400,
-      outcome.unavailable ? 'PROVIDER_UNAVAILABLE' : 'INVALID_CAPTCHA',
-      outcome.unavailable ? 'Dịch vụ xác minh tạm thời không sẵn sàng.' : 'Vui lòng hoàn thành xác minh reCAPTCHA.', { needsCaptcha: true });
-    if (outcome.invalid) return fail(res, 401, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng.', { needsCaptcha: outcome.needsCaptcha });
-    if (outcome.pending) return fail(res, 403, 'ACCOUNT_PENDING', 'Vui lòng kích hoạt tài khoản bằng OTP trước khi đăng nhập.', { needsCaptcha: outcome.needsCaptcha });
-    return ok(res, { user: outcome.user, accessToken: accessTokens.issue(outcome.user.id), tokenType: 'Bearer' });
+    if (outcome.captcha) {
+      if (outcome.unavailable) return fail(res, 503, 'PROVIDER_UNAVAILABLE', 'Dịch vụ xác minh tạm thời không sẵn sàng.', { needsCaptcha: true });
+      return fail(res, 200, proof ? 'INVALID_CAPTCHA' : 'CAPTCHA_REQUIRED',
+        'Vui lòng hoàn thành xác minh reCAPTCHA.', { needsCaptcha: true });
+    }
+    if (outcome.invalid) return fail(res, 200, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng.', { needsCaptcha: outcome.needsCaptcha });
+    if (outcome.pending) return fail(res, 200, 'ACCOUNT_NOT_ACTIVATED', 'Vui lòng kích hoạt tài khoản bằng OTP trước khi đăng nhập.', { needsCaptcha: outcome.needsCaptcha });
+    return ok(res, { user: outcome.user, accessToken: accessTokens.issue(outcome.user.id), tokenType: 'Bearer', expiresIn: accessTokens.lifetimeSeconds });
   }));
   return router;
 }

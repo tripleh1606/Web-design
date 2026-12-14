@@ -27,7 +27,7 @@ function state(kind, title, text, ...actions) {
     el('h3', {}, title), el('p', {}, text), el('div', { className: 'actions' }, actions));
 }
 
-export async function renderMenu(ctx, url, { navigate, renderCard }) {
+export async function renderMenu(ctx, url, { navigate, renderCard, defaultMode = 'smart' }) {
   document.title = 'Soucha · Thực đơn';
   const view = VIEWS.some(([key]) => key === url.searchParams.get('view')) ? url.searchParams.get('view') : 'pages';
   // Append views deliberately restart at page 1 on reload / Back / shared links.
@@ -49,7 +49,7 @@ export async function renderMenu(ctx, url, { navigate, renderCard }) {
   }
   const initialPage = view === 'pages' ? url.searchParams.get('page') || '1' : '1';
   const applied = Object.fromEntries(FILTER_KEYS.map((key) => [key, url.searchParams.get(key) || '']));
-  applied.mode ||= 'smart';
+  applied.mode ||= defaultMode;
   const fulltext = applied.mode === 'fulltext';
   const search = el('input', { name: 'q', type: 'search', value: applied.q, maxLength: 120, 'aria-label': 'Tìm món' });
   search.required = fulltext;
@@ -122,7 +122,7 @@ export async function renderMenu(ctx, url, { navigate, renderCard }) {
     anchor.append(el('span', { className: 'mode-number', 'aria-hidden': 'true' }, number), label);
     return anchor;
   }));
-  const activeFilters = FILTER_KEYS.some((key) => key === 'mode' ? applied.mode !== 'smart' : applied[key]);
+  const activeFilters = FILTER_KEYS.some((key) => key === 'mode' ? applied.mode !== defaultMode : applied[key]);
   const form = el('form', { className: 'menu-search-form', onSubmit: (event) => { event.preventDefault(); submit(); } },
     el('div', { className: 'search' }, search, el('button', { type: 'submit' }, 'Tìm món'), ...(activeFilters ? [link(resetUrl, 'Xóa bộ lọc', 'button secondary')] : [])),
     el('div', { className: 'menu-filters paginated-filters' }, field('menu-category', 'Danh mục', category),

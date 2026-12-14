@@ -15,25 +15,17 @@ let restoringScroll = false;
 let scrollFrame;
 let restoreFrame;
 let account;
-let loadingAccount = false;
+const canManage = () => account.enabled === false || Boolean(account.user);
 
 function setAccount({ accessToken = '', ...data }) {
   account = { ...account, ...data };
   setAccessToken(accessToken);
   document.getElementById('account-logout').hidden = !account.user;
-  for (const item of document.querySelectorAll('.site-header nav a[href^="/dishes"], .site-header nav a[href^="/admin"]')) {
-    item.hidden = account.enabled !== false && !account.user;
-  }
+  document.getElementById('account-admin').hidden = !canManage();
+  document.getElementById('account-login').hidden = canManage();
 }
 
 async function initializeAccount() {
-  if (loadingAccount) return;
-  loadingAccount = true;
-  currentController?.abort();
-  menuOwner?.controller.abort();
-  menuOwner = undefined;
-  account = undefined;
-  setAccessToken('');
   main.replaceChildren(panel('loading', 'Đang kết nối…', 'Đang tải cấu hình tài khoản.'));
   try {
     const config = await request('auth', { path: 'config', collection: false });
@@ -42,11 +34,13 @@ async function initializeAccount() {
   } catch (error) {
     main.replaceChildren(panel('error', 'Không thể kết nối', error.message,
       el('button', { type: 'button', onClick: initializeAccount }, 'Thử lại')));
-  } finally {
-    loadingAccount = false;
   }
 }
-window.addEventListener('soucha:auth-required', initializeAccount);
+window.addEventListener('soucha:auth-required', () => {
+  if (!account?.user) return;
+  setAccount({ user: null, loginNotice: 'Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.' });
+  navigate('/login', { replace: true });
+});
 
 history.scrollRestoration = 'manual';
 function rememberScroll() {
@@ -78,7 +72,9 @@ function panel(kind, title, text, ...actions) {
 }
 function errorPanel(error, ctx, back = '/dishes') {
   if (error.name === 'AbortError' || ctx.signal.aborted) return;
-  if (error.kind === 'business' && error.code === 'NOT_FOUND') {
+  if (error.status === 403) {
+    ctx.body.replaceChildren(panel('error', 'Không đủ quyền', error.message, link('/dishes', 'Về thực đơn', 'button')));
+  } else if (error.kind === 'business' && error.code === 'NOT_FOUND') {
     ctx.body.replaceChildren(panel('notFound', 'Không tìm thấy bản ghi', 'Bản ghi không tồn tại hoặc đã được xóa.', link(back, 'Quay lại danh sách', 'button')));
   } else {
     ctx.body.replaceChildren(panel('error', 'Không thể tải dữ liệu', error.kind === 'technical' ? error.message : 'Không thể thực hiện yêu cầu. Vui lòng thử lại.',
@@ -116,7 +112,7 @@ function createContext(adminResource, isMenu = false) {
 function loading(ctx) { ctx.body.replaceChildren(panel('loading', 'Đang tải dữ liệu…', 'Soucha đang chuẩn bị nội dung cho bạn.')); }
 
 async function dishList(ctx, url) {
-  return renderMenu(ctx, url, { navigate, renderCard: linkCard });
+  return renderMenu(ctx, url, { navigate, renderCard: linkCard, defaultMode: account.defaultSearchMode });
 }
 function linkCard(record) {
   return el('article', { className: 'dish-card' }, linkImage(record),
@@ -153,7 +149,7 @@ async function dishDetail(ctx, id) {
             el('dt', {}, 'Phục vụ'), el('dd', {}, record.available ? 'Đang phục vụ' : 'Tạm hết'),
             el('dt', {}, 'Đường dẫn ảnh'), el('dd', {}, record.image || 'Chưa có'),
             el('dt', {}, 'Ngày tạo'), el('dd', {}, new Date(record.createdAt).toLocaleString('vi-VN'))),
-          el('div', { className: 'actions' }, link(`/admin/dishes/${record.id}/edit`, 'Chỉnh sửa món', 'button secondary'), link(`/admin/dishes/${record.id}`, 'Công thức & nguyên liệu', 'button secondary')))));
+          canManage() ? el('div', { className: 'actions' }, link(`/admin/dishes/${record.id}/edit`, 'Chỉnh sửa món', 'button secondary'), link(`/admin/dishes/${record.id}`, 'Công thức & nguyên liệu', 'button secondary')) : null)));
   } catch (error) { errorPanel(error, ctx); }
 }
 
@@ -328,7 +324,7 @@ function renderRoute({ restore = false, targetY = 0 } = {}) {
   const url = new URL(location.href);
   const pathname = url.pathname.replace(/\/$/, '') || '/';
   if (account.enabled !== false) {
-    if (!account.user && (!authPages.has(pathname) || pathname === '/logout/confirm')) {
+    if (!account.user && (pathname === '/admin' || pathname.startsWith('/admin/') || pathname === '/logout/confirm')) {
       return navigate('/login', { replace: true });
     }
     if (account.user && authPages.has(pathname) && !['/logout/confirm', '/reset'].includes(pathname)) {
@@ -339,13 +335,13 @@ function renderRoute({ restore = false, targetY = 0 } = {}) {
   const sameMenu = pathname === '/dishes' && routeUrl?.pathname === '/dishes' && Boolean(menuOwner);
   const changedPage = sameMenu && Number(url.searchParams.get('page') || 1) !== Number(routeUrl.searchParams.get('page') || 1)
     && ['q', 'mode', 'category', 'sort', 'available', 'minPrice', 'maxPrice', 'view'].every((key) => {
-      const fallback = key === 'view' ? 'pages' : key === 'mode' ? 'smart' : '';
+      const fallback = key === 'view' ? 'pages' : key === 'mode' ? account.defaultSearchMode || 'smart' : '';
       return (url.searchParams.get(key) || fallback) === (routeUrl.searchParams.get(key) || fallback);
     });
   routeUrl = url;
   restoringScroll = true;
   document.querySelectorAll('.site-header nav a').forEach((anchor) => anchor.setAttribute('aria-current',
-    (anchor.pathname === '/logout/confirm' ? pathname === anchor.pathname :
+    (authPages.has(anchor.pathname) ? pathname === anchor.pathname :
       !authPages.has(pathname) && pathname.startsWith('/admin') === anchor.pathname.startsWith('/admin')) ? 'page' : 'false'));
   const admin = pathname.match(/^\/admin\/(dishes|chefs|ingredients)(?:\/(new)|\/([^/]+)\/(edit|delete))?$/);
   const detail = admin ? null : pathname.match(/^\/admin\/(dishes|chefs)\/([^/]+)$/);

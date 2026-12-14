@@ -70,6 +70,19 @@ function createApp({ prisma, spaOrigin, logger = console, provider = 'postgresql
     app.get(`${base}/:id`, route(async (req, res) => {
       const id = parseId(req.params.id);
       if (id === null) return notFound(res);
+      if (resource === 'dishes' && auth !== false && !req.auth) {
+        // The menu displays recipe labels and servings, not staff or inventory records.
+        const dish = await model.findUnique({ where: { id }, include: {
+          ingredients: { ...dishInclude.ingredients, include: {
+            ingredient: { select: { name: true, unit: true, stock: true } }
+          } }
+        } });
+        if (!dish) return notFound(res);
+        const { ingredients, ...details } = viewRecord(resource, dish);
+        return success(res, { ...details, ingredients: ingredients.map(({ amount, ingredient }) => ({
+          amount, ingredient: { name: ingredient.name, unit: ingredient.unit }
+        })) });
+      }
       const record = await model.findUnique({ where: { id }, include });
       return record ? success(res, viewRecord(resource, record)) : notFound(res);
     }));

@@ -21,13 +21,14 @@ export async function request(resource, { id, path, q, mode, category, sort, pag
   for (const [key, value] of Object.entries({ q, mode, category, sort, page, pageSize, minPrice, maxPrice, available, token })) {
     if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value);
   }
+  const sentToken = accessToken;
   let response;
   try {
     response = await fetch(url, {
       method, signal, credentials: 'omit',
       headers: {
         ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+        ...(sentToken ? { Authorization: `Bearer ${sentToken}` } : {})
       },
       ...(data === undefined ? {} : { body: JSON.stringify(data) })
     });
@@ -35,11 +36,17 @@ export async function request(resource, { id, path, q, mode, category, sort, pag
     if (error.name === 'AbortError') throw error;
     throw new ApiError('technical', 'Không kết nối được máy chủ. Kiểm tra API và cấu hình CORS.');
   }
+  // A delayed response from a previous login must not discard a new token.
+  if (response.status === 401 && sentToken === accessToken && !signal?.aborted) {
+    window.dispatchEvent(new Event('soucha:auth-required'));
+  }
+  if (response.status === 403) {
+    throw new ApiError('business', 'Bạn không có quyền thực hiện thao tác này.', { status: 403, code: 'FORBIDDEN' });
+  }
   let body;
   try { body = await response.json(); }
   catch { throw new ApiError('technical', 'Máy chủ trả dữ liệu không phải JSON.'); }
   if (body?.ok === false && typeof body.error?.code === 'string') {
-    if (body.error.code === 'AUTH_REQUIRED') window.dispatchEvent(new Event('soucha:auth-required'));
     throw new ApiError('business', body.error.message || 'Không thể thực hiện thao tác.', { ...body.error, status: response.status });
   }
   if (!response.ok) throw new ApiError('technical', `Máy chủ trả HTTP ${response.status}. Vui lòng thử lại.`, { status: response.status });

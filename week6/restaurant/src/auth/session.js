@@ -1,6 +1,8 @@
 const { TOKEN, generateRawToken, hashToken, safeEqualToken } = require('./credentials');
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const FORM_PATHS = new Set(['/register', '/activate', '/login', '/forgot', '/reset']);
+// Express matches these routes case-insensitively and accepts a trailing slash.
+const formPath = req => req.path.replace(/\/$/, '').toLowerCase();
 
 function parseCookies(header = '') {
   const result = Object.create(null), seen = new Set();
@@ -74,7 +76,7 @@ function attachSessionMiddleware({ prisma, authConfig, clock = () => new Date() 
         }
       } else clearSessionCookie(res, authConfig);
     }
-    if (!req.auth.session && req.method === 'GET' && FORM_PATHS.has(req.path)) {
+    if (!req.auth.session && req.method === 'GET' && FORM_PATHS.has(formPath(req))) {
       const session = await createSessionForUser({ prisma, userId: null, authConfig, res });
       req.auth = { user: null, session, rawToken: session.rawToken };
       res.locals.csrfToken = session.csrfToken;
@@ -105,7 +107,7 @@ function requireCsrf(req, res, next) {
       ['/activate/resend', '/activate'], ['/forgot', '/forgot'], ['/reset', '/forgot'],
       ['/logout', '/logout/confirm']
     ]);
-    const retryPath = retryPaths.get(req.path) || '/login';
+    const retryPath = retryPaths.get(formPath(req)) || '/login';
     const messages = {
       ORIGIN_MISMATCH: 'Địa chỉ gửi biểu mẫu không khớp với ứng dụng. Hãy mở lại biểu mẫu từ liên kết bên dưới.',
       SESSION_EXPIRED: 'Phiên làm việc đã hết hạn hoặc cookie phiên không được gửi. Hãy mở lại biểu mẫu rồi thử lại.',
@@ -114,7 +116,7 @@ function requireCsrf(req, res, next) {
     return res.status(403).render('error', {
       title: 'Vui lòng mở lại biểu mẫu', status: 403, code, message: messages[code],
       back: validOrigin ? retryPath : new URL(retryPath, req.authConfig.appBaseUrl).href,
-      backLabel: req.path === '/register' ? 'Mở lại form đăng ký' : 'Mở lại biểu mẫu'
+      backLabel: formPath(req) === '/register' ? 'Mở lại form đăng ký' : 'Mở lại biểu mẫu'
     });
   }
   next();

@@ -4,7 +4,7 @@ const { createApp } = require('../src/app');
 const { hashPassword, hashToken } = require('../src/auth/credentials');
 const { createAuthStore } = require('./helpers/auth-store');
 
-test('real app wiring: rotate anonymous sid, login two devices, CAPTCHA logout A, replay denied and B survives', async () => {
+test('real app wiring: rotate anonymous sid, login two devices, logout A without CAPTCHA, replay denied and B survives', async () => {
   const user = { id: 1, email: 'user@example.com', emailOriginal: 'user@example.com', role: 'viewer',
     status: 'active', emailVerifiedAt: new Date(), passwordHash: await hashPassword('original-password') };
   const prisma = createAuthStore({ users: [user] });
@@ -14,13 +14,8 @@ test('real app wiring: rotate anonymous sid, login two devices, CAPTCHA logout A
     async findMany() { reads++; return dishes; },
     async create({ data }) { const dish = { id: dishes.length + 1, ...data }; dishes.push(dish); return dish; }
   }, chef: {}, ingredient: {}, chefDish: {}, dishIngredient: {} });
-  const used = new Set();
   const app = createApp({ prisma, logger: { error() {} }, authConfig: { appBaseUrl: 'http://localhost:3001' },
-    recaptchaVerifier: { async verify() { throw new Error('First-attempt login must not call CAPTCHA'); } },
-    logoutRecaptchaVerifier: { siteKey: 'public-v2-test-key', isConfigured: () => true, async verify(token) {
-      if (token !== 'solved-once' || used.has(token)) return { ok: false, reason: 'invalid' };
-      used.add(token); return { ok: true };
-    } }
+    recaptchaVerifier: { async verify() { throw new Error('First-attempt login and logout must not call CAPTCHA'); } }
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -55,16 +50,17 @@ test('real app wiring: rotate anonymous sid, login two devices, CAPTCHA logout A
     const created = await request('/admin/dishes', { ...a, data: { _csrf: a.csrf, name: 'Viewer test dish', price: '25000' } });
     assert.equal(created.status, 303);
     assert.equal(dishes.length, 1);
-    assert.equal((await request('/logout/confirm', a)).status, 200);
+    const form = await request('/logout/confirm', a);
+    assert.equal(form.status, 200);
+    assert.doesNotMatch(await form.text(), /recaptcha|google\.com/i);
     assert.equal((await request('/logout', a)).status, 404);
     assert.ok(prisma.state.sessions.has(hashToken(a.sid)));
-    const noProof = await request('/logout', { ...a, data: { _csrf: a.csrf, captchaPassed: 'true' } });
-    assert.equal(noProof.status, 200);
+    assert.equal((await request('/logout', { ...a, data: {} })).status, 403);
     assert.ok(prisma.state.sessions.has(hashToken(a.sid)));
     assert.equal((await request('/auth/logout', { ...a, data: { _csrf: a.csrf } })).status, 404);
-    const deniedCsrf = await request('/logout', { ...a, data: { _csrf: a.csrf, 'g-recaptcha-response': 'solved-once' }, headers: { origin: 'https://evil.example' } });
-    assert.equal(deniedCsrf.status, 403); assert.equal(used.size, 0);
-    const loggedOut = await request('/logout', { ...a, data: { _csrf: a.csrf, 'g-recaptcha-response': 'solved-once' } });
+    const deniedCsrf = await request('/logout', { ...a, data: { _csrf: a.csrf }, headers: { origin: 'https://evil.example' } });
+    assert.equal(deniedCsrf.status, 403);
+    const loggedOut = await request('/logout', { ...a, data: { _csrf: a.csrf } });
     assert.equal(loggedOut.status, 303); assert.equal(loggedOut.headers.get('location'), '/login');
     assert.match(loggedOut.headers.get('set-cookie'), /Max-Age=0/);
     assert.equal(prisma.state.sessions.has(hashToken(a.sid)), false);
@@ -75,7 +71,7 @@ test('real app wiring: rotate anonymous sid, login two devices, CAPTCHA logout A
     assert.equal(dishes.length, 1);
     assert.equal((await request('/dishes', b)).status, 200);
     assert.equal((await request('/admin/dishes', b)).status, 200);
-    assert.equal((await request('/logout', { ...b, data: { _csrf: b.csrf, 'g-recaptcha-response': 'solved-once' } })).status, 200);
+    assert.equal((await request('/logout', { ...b, data: { _csrf: a.csrf } })).status, 403);
     assert.ok(prisma.state.sessions.has(hashToken(b.sid)));
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });

@@ -9,13 +9,17 @@ function createRecaptchaVerifier(config = process.env, fetchImpl = globalThis.fe
     siteKey: resolved.recaptchaSiteKey || '', secretKey: resolved.recaptchaSecretKey || '',
     expectedHostname: hostname, fetchImpl
   });
+  const loginVerifier = resolved.loginRecaptchaSiteKey ? createRecaptchaV2Verifier({
+    siteKey: resolved.loginRecaptchaSiteKey, secretKey: resolved.loginRecaptchaSecretKey,
+    expectedHostname: hostname, fetchImpl
+  }) : verifier;
   return {
     siteKey: verifier.siteKey, isConfigured: verifier.isConfigured,
     async verify(token, purpose) {
-      // This is server-selected routing context. Google v2 does not return an
-      // action or score, and it does not attest which local form minted a token.
-      if (!['register', 'login'].includes(purpose)) return { ok: false, reason: 'invalid' };
-      return verifier.verify(token);
+      // The server selects the key pair. A shared v2 pair cannot attest the form.
+      if (purpose === 'login') return loginVerifier.verify(token);
+      if (purpose === 'register') return verifier.verify(token);
+      return { ok: false, reason: 'invalid' };
     }
   };
 }

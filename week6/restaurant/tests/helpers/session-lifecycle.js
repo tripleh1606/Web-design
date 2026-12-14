@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 
 // Shared by the real-process smoke and an isolated HTTP regression. A live
 // session must survive restart BEFORE we revoke it and test the captured sid.
-async function verifySessionLifecycle({ request, restart, findSession, sid, csrfToken, captchaProof }) {
+async function verifySessionLifecycle({ request, restart, findSession, sid, csrfToken }) {
   const headers = { cookie: `sid=${sid}` };
   const authenticated = () => request('/admin/dishes', { headers, redirect: 'manual' });
   assert.equal((await authenticated()).status, 200);
@@ -16,7 +16,7 @@ async function verifySessionLifecycle({ request, restart, findSession, sid, csrf
 
   const logout = await request('/logout', {
     method: 'POST', redirect: 'manual', headers,
-    body: new URLSearchParams({ _csrf: csrfToken, 'g-recaptcha-response': captchaProof })
+    body: new URLSearchParams({ _csrf: csrfToken })
   });
   assert.equal(logout.status, 303);
   assert.equal(logout.headers.get('location'), '/login');

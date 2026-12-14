@@ -17,8 +17,7 @@ if (process.env.AUTH_SMOKE_CHILD === '1') {
   process.once('message', ({ port, captcha }) => {
     const prisma = new PrismaClient();
     const app = createApp({ prisma, authConfig: { appBaseUrl: `http://127.0.0.1:${port}`, cookieSecure: false, recaptchaSiteKey: 'smoke' },
-      recaptchaVerifier: { async verify(value) { return { ok: value === captcha, reason: 'invalid' }; } },
-      logoutRecaptchaVerifier: { siteKey: 'smoke-v2', isConfigured: () => true, async verify(value) { return { ok: value === captcha, reason: 'invalid' }; } } });
+      recaptchaVerifier: { async verify(value) { return { ok: value === captcha, reason: 'invalid' }; } } });
     const server = app.listen(port, '127.0.0.1', () => process.send({ ready: true }));
     server.on('error', error => { process.send({ error: error.message }); process.exitCode = 1; });
     process.on('message', message => { if (message === 'stop') server.close(async () => { await prisma.$disconnect(); process.exit(0); }); });
@@ -57,7 +56,7 @@ if (process.env.AUTH_SMOKE_CHILD === '1') {
           assert.notEqual(child.pid, oldPid, 'Smoke must restart the actual server process');
         },
         findSession: () => prisma.session.findUnique({ where: { sidHash: hashToken(token) } }),
-        sid: token, csrfToken: session.csrfToken, captchaProof: captcha
+        sid: token, csrfToken: session.csrfToken
       });
       console.log('Live PostgreSQL login, CSRF and process-restart smoke passed.');
     } finally {

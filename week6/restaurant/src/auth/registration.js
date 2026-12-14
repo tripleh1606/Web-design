@@ -3,6 +3,7 @@ const { normalizeEmail, validateEmail, hashPassword, verifyPassword, generateOtp
 const { requireCsrf } = require('./session');
 const { lock, consume } = require('./throttle');
 const { createSmtpMailer } = require('./mail');
+const { POLICY } = require('./config');
 
 const MINUTE = 60_000;
 const GENERIC_NOTICE = 'Nếu tài khoản cần kích hoạt, mã OTP sẽ được gửi qua email. Vui lòng kiểm tra hộp thư.';
@@ -25,8 +26,8 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
   const registerPage = (res, status, values, errors = {}, code = '') => res.status(status).render('auth/register', {
     title: 'Đăng ký', values, errors, code, recaptchaSiteKey: authConfig.recaptchaSiteKey
   });
-  const activationPage = (res, status, email, { code = '', notice = '', activated = false } = {}) => res.status(status).render('auth/activate', {
-    title: 'Kích hoạt tài khoản', values: { email: email.slice(0, 254) }, code, notice, activated
+  const activationPage = (res, status, email, { code = '', notice = '', activated = false, resendWait = 0 } = {}) => res.status(status).render('auth/activate', {
+    title: 'Kích hoạt tài khoản', values: { email: email.slice(0, 254) }, code, notice, activated, resendWait
   });
   const limitPage = (res, retryAfter, email, registration = false) => {
     res.set('Retry-After', String(Math.max(1, retryAfter || 1)));
@@ -89,7 +90,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     }
     const ipBudget = await consume(tx, { key: ipKey, limit: 20, windowMs: 15 * MINUTE });
     if (!ipBudget.allowed) return ipBudget;
-    const emailBudget = await consume(tx, { key: emailKey, limit: 5, windowMs: 60 * MINUTE, cooldownMs: MINUTE });
+    const emailBudget = await consume(tx, { key: emailKey, limit: POLICY.resendEmailLimit, windowMs: POLICY.resendWindowMs, cooldownMs: POLICY.resendCooldownMs });
     if (!emailBudget.allowed) return emailBudget;
 
     // Do equivalent hashing work before branching on existence. Never replace pending credentials.
@@ -97,7 +98,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     const otpHash = await hashPassword(otp);
     const passwordHash = registration ? await hashPassword(registration.password) : null;
     const issuedAt = new Date();
-    await tx.rateLimitBucket.update({ where: { key: emailKey }, data: { nextAllowedAt: new Date(issuedAt.getTime() + MINUTE) } });
+    await tx.rateLimitBucket.update({ where: { key: emailKey }, data: { nextAllowedAt: new Date(issuedAt.getTime() + POLICY.resendCooldownMs) } });
     let pending = user;
     if (!pending && registration) {
       pending = await tx.user.create({ data: {
@@ -107,7 +108,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     }
     if (pending?.status !== 'pending') return { allowed: true };
     const data = {
-      purpose: 'activation', otpHash, expiresAt: new Date(issuedAt.getTime() + 10 * MINUTE),
+      purpose: 'activation', otpHash, expiresAt: new Date(issuedAt.getTime() + POLICY.otpTtlMs),
       attempts: attempt.attempts, lockedUntil: attempt.lockedUntil || null, lastSentAt: issuedAt, usedAt: null
     };
     await tx.activationChallenge.upsert({ where: { userId: pending.id }, create: { userId: pending.id, ...data }, update: data });
@@ -132,7 +133,7 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     const outcome = await prisma.$transaction(async tx => dispatch(tx, await activationState(tx, input.email), req, input), { timeout: 15000 });
     if (!outcome.allowed) return limitPage(res, outcome.retryAfter, input.values.email, true);
     queueMail(res, outcome.mail);
-    return activationPage(res, 200, input.values.email, { notice: GENERIC_NOTICE });
+    return activationPage(res, 200, input.values.email, { notice: GENERIC_NOTICE, resendWait: POLICY.resendCooldownMs / 1000 });
   }));
 
   router.get('/activate', (req, res) => activationPage(res, 200, typeof req.query.email === 'string' ? req.query.email : ''));
@@ -142,14 +143,20 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
     if (!validateEmail(email)) return activationPage(res, 200, email, { code: 'VALIDATION_FAILED', notice: 'Email không hợp lệ.' });
     if (!mailer.isConfigured()) return activationPage(res, 500, email, { code: 'PROVIDER_UNAVAILABLE', notice: 'Dịch vụ email chưa sẵn sàng.' });
     const outcome = await prisma.$transaction(async tx => dispatch(tx, await activationState(tx, email), req), { timeout: 15000 });
-    if (!outcome.allowed) return limitPage(res, outcome.retryAfter, email);
+    if (!outcome.allowed) {
+      const seconds = Math.max(1, outcome.retryAfter);
+      res.set('Retry-After', String(seconds));
+      return activationPage(res, 429, email, { code: 'RATE_LIMITED', resendWait: seconds,
+        notice: 'Chưa thể gửi lại mã. Vui lòng chờ hết thời gian giới hạn.' });
+    }
     queueMail(res, outcome.mail);
-    return activationPage(res, 200, email, { notice: GENERIC_NOTICE });
+    return activationPage(res, 200, email, { notice: GENERIC_NOTICE, resendWait: POLICY.resendCooldownMs / 1000 });
   }));
 
   router.post('/activate', requestBudget('activate', 10, 30, MINUTE), requireCsrf, asyncRoute(async (req, res) => {
     const email = normalizeEmail(req.body.email);
     const otp = typeof req.body.otp === 'string' ? req.body.otp : '';
+    if (!validateEmail(email)) return activationPage(res, 200, email, { code: 'VALIDATION_FAILED', notice: 'Email không hợp lệ.' });
     const outcome = await prisma.$transaction(async tx => {
       const { attempt, user, emailKey } = await activationState(tx, email);
       let now = new Date();
@@ -163,10 +170,10 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
       const matching = await verifyPassword(/^\d{6}$/.test(otp) ? otp : 'invalid-otp', candidateHash);
       now = new Date();
       const valid = user?.status === 'pending' && challenge?.purpose === 'activation'
-        && challenge.expiresAt > now && !challenge.usedAt && attempt.attempts < 5 && matching;
+        && challenge.expiresAt > now && !challenge.usedAt && attempt.attempts < POLICY.otpMaxAttempts && matching;
       if (valid) {
         const claim = await tx.activationChallenge.updateMany({
-          where: { userId: user.id, purpose: 'activation', usedAt: null, expiresAt: { gt: now }, attempts: { lt: 5 } },
+          where: { userId: user.id, purpose: 'activation', usedAt: null, expiresAt: { gt: now }, attempts: { lt: POLICY.otpMaxAttempts } },
           data: { usedAt: now }
         });
         if (claim.count === 1) {
@@ -175,15 +182,19 @@ function createRegistrationRouter({ prisma, mailer = createSmtpMailer(), recaptc
         }
       }
       const attempts = attempt.attempts + 1;
-      const lockedUntil = attempts >= 5 ? new Date(now.getTime() + 15 * MINUTE) : null;
+      const lockedUntil = attempts >= POLICY.otpMaxAttempts ? new Date(now.getTime() + POLICY.otpLockMs) : null;
       await tx.activationAttempt.update({ where: { emailKey }, data: { attempts, lockedUntil } });
       if (challenge) await tx.activationChallenge.update({ where: { userId: user.id }, data: { attempts, lockedUntil } });
-      return { activated: false, locked: Boolean(lockedUntil), retryAfter: 15 * 60 };
+      if (lockedUntil) return { locked: true, retryAfter: POLICY.otpLockMs / 1000 };
+      // The send budget also exists for unknown and already active addresses.
+      const budget = await tx.rateLimitBucket.findUnique({ where: { key: `activation-send:email:${emailKey}` } });
+      const resendWait = budget?.nextAllowedAt > now ? Math.ceil((budget.nextAllowedAt - now) / 1000) : 0;
+      return { activated: false, resendWait };
     }, { timeout: 15000 });
     if (outcome.locked) return limitPage(res, outcome.retryAfter, email);
     return activationPage(res, 200, email, outcome.activated
       ? { activated: true, notice: 'Tài khoản đã được kích hoạt. Vui lòng đăng nhập.' }
-      : { code: 'INVALID_OTP', notice: 'Mã OTP không hợp lệ hoặc đã hết hạn.' });
+      : { code: 'INVALID_OTP', resendWait: outcome.resendWait, notice: 'Mã OTP không hợp lệ hoặc đã hết hạn.' });
   }));
   return router;
 }

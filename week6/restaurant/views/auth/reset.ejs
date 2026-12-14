@@ -1,37 +1,37 @@
-<%- include('../partials/header', { title }) %>
-<section class="admin-content">
-  <% if (invalid) { %>
-    <h1>Liên kết không hợp lệ</h1>
-    <p class="form-alert" role="alert">INVALID_RESET_TOKEN: Liên kết đặt lại mật khẩu không hợp lệ, đã hết hạn hoặc đã được sử dụng.</p>
-    <div style="margin-top: 1rem;">
-      <a href="/forgot">Yêu cầu liên kết mới</a> · <a href="/login">Đăng nhập</a>
-    </div>
-  <% } else { %>
-    <h1>Đặt lại mật khẩu</h1>
-    <% if (errors.form) { %>
-      <p class="form-alert" role="alert"><%= errors.form %></p>
+<%- include('../partials/header', { title, authPage: true }) %>
+<section class="auth-page" aria-labelledby="reset-title">
+  <div class="auth-panel">
+    <header class="auth-intro">
+      <span class="auth-eyebrow">Khôi phục tài khoản</span>
+      <h1 id="reset-title"><%= invalid ? 'Liên kết không hợp lệ' : 'Đặt lại mật khẩu' %></h1>
+      <% if (!invalid) { %><p>Chọn mật khẩu từ 8 đến 128 ký tự. Sau khi đổi, bạn cần đăng nhập lại trên mọi thiết bị.</p><% } %>
+    </header>
+    <% if (invalid) { %>
+      <p class="form-alert auth-alert" role="alert" data-error-code="INVALID_RESET_TOKEN">Liên kết không hợp lệ, đã hết hạn hoặc đã được sử dụng.</p>
+      <a class="button primary auth-submit" href="/forgot">Yêu cầu liên kết mới <span aria-hidden="true">↗</span></a>
+    <% } else { %>
+      <% if (errors.form) { %><p class="form-alert auth-alert" role="alert"><%= errors.form %></p><% } %>
+      <form method="POST" action="/reset" class="auth-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="token" value="<%= token %>">
+        <% for (const [name, label] of [['password', 'Mật khẩu mới'], ['confirmPassword', 'Xác nhận mật khẩu mới']]) { %>
+          <div class="field">
+            <label for="reset-<%= name %>"><%= label %></label>
+            <div class="auth-password">
+              <input id="reset-<%= name %>" type="password" name="<%= name %>" minlength="8" maxlength="128" autocomplete="new-password" required
+                <% if (errors[name]) { %>aria-invalid="true" aria-describedby="reset-<%= name %>-error"<% } %>>
+              <button type="button" class="auth-password-toggle" data-password-toggle hidden aria-pressed="false"
+                aria-controls="reset-<%= name %>" aria-label="Hiện <%= label.toLowerCase() %>">Hiện</button>
+            </div>
+            <% if (errors[name]) { %><p id="reset-<%= name %>-error" class="field-error" role="alert"><%= errors[name] %></p><% } %>
+          </div>
+        <% } %>
+        <button class="button primary auth-submit" type="submit">Đặt lại mật khẩu <span aria-hidden="true">↗</span></button>
+      </form>
     <% } %>
-    <% if (errors.password) { %>
-      <p class="form-alert" role="alert"><%= errors.password %></p>
-    <% } %>
-    <% if (errors.confirmPassword) { %>
-      <p class="form-alert" role="alert"><%= errors.confirmPassword %></p>
-    <% } %>
-    <form method="POST" action="/reset" class="form-card">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="hidden" name="token" value="<%= token %>">
-      <label>Mật khẩu mới
-        <input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required>
-      </label>
-      <label>Xác nhận mật khẩu mới
-        <input type="password" name="confirmPassword" minlength="8" maxlength="128" autocomplete="new-password" required>
-      </label>
-      <button type="submit">Đặt lại mật khẩu</button>
-    </form>
-    <div style="margin-top: 1rem;">
-      <a href="/login">Quay lại đăng nhập</a>
-    </div>
-  <% } %>
+    <a class="auth-secondary-link" href="/login">Quay lại đăng nhập</a>
+  </div>
 </section>
+<script src="/auth.js" defer></script>
 <%- include('../partials/footer') %>
 

@@ -9,7 +9,7 @@ function createLoginRouter({ prisma, authConfig, recaptchaVerifier }) {
   const router = express.Router();
   const render = (res, status, email, { errors = {}, notice = '', needsCaptcha = false, errorCode = '' } = {}) =>
     res.status(status).render('auth/login', { title: 'Đăng nhập', values: { email }, errors, notice, needsCaptcha, errorCode,
-      recaptchaSiteKey: authConfig.recaptchaSiteKey });
+      recaptchaSiteKey: authConfig.loginRecaptchaSiteKey || authConfig.recaptchaSiteKey });
   router.get('/login', (req, res) => req.auth.user ? res.redirect(303, '/admin/dishes') : render(res, 200, ''));
   router.post('/login', asyncRoute(async (req, res, next) => {
     const ipBudget = await prisma.$transaction(tx => consume(tx, {

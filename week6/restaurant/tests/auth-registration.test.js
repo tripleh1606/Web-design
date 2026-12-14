@@ -57,6 +57,19 @@ async function fixture(run, options = {}) {
   finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 }
 
+test('OTP errors retain the resend countdown and 429 uses the server retry interval', async () => fixture(async ({ register, post, sent }) => {
+  const email = 'countdown@example.com';
+  assert.match((await register({ email })).html, /data-resend-wait="60"/);
+  const invalid = await post('/activate', { email, otp: 'bad' });
+  assert.match(invalid.html, /data-resend-wait="[1-9][0-9]*"/);
+  const retry = await post('/activate/resend', { email });
+  assert.equal(retry.status, 429);
+  assert.ok(retry.html.includes('data-resend-wait="' + retry.response.headers.get('retry-after') + '"'));
+  assert.equal(sent.length, 1);
+  const badEmail = await post('/activate', { email: 'invalid', otp: '123456' });
+  assert.match(badEmail.html, /VALIDATION_FAILED/);
+}));
+
 test('registration normalizes only email domain, ignores role/status, hashes secrets and never authenticates', async () => fixture(async ({ register, prisma, sent, captchaCalls, get }) => {
   const result = await register({ role: 'admin', status: 'active', emailVerifiedAt: '2020-01-01' });
   assert.equal(result.status, 200);

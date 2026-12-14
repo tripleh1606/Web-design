@@ -14,8 +14,7 @@ async function fixture(run, { loseSessionsOnRestart = false } = {}) {
   let server;
   const events = [];
   async function start() {
-    const app = createApp({ prisma, logger: { error() {} }, authConfig: { appBaseUrl: 'http://localhost:3001' },
-      logoutRecaptchaVerifier: { siteKey: 'fixture-v2', isConfigured: () => true, async verify() { return { ok: true }; } } });
+    const app = createApp({ prisma, logger: { error() {} }, authConfig: { appBaseUrl: 'http://localhost:3001' } });
     server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
   }
@@ -23,7 +22,7 @@ async function fixture(run, { loseSessionsOnRestart = false } = {}) {
   await start();
   try {
     await run({ events, prisma, verify: () => verifySessionLifecycle({
-      sid, csrfToken, captchaProof: 'isolated-proof',
+      sid, csrfToken,
       request: (route, options) => {
         if (route === '/logout') events.push('logout');
         return fetch(`http://127.0.0.1:${server.address().port}${route}`, options);
